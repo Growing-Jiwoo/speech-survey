@@ -25,7 +25,8 @@ export async function GET(req: Request) {
       teacherName: c.teacher_name, role: c.applicant_role, schoolYear: c.school_year, past: pastSchoolYear(c.school_year),
       token: await createResultsToken(c.id, secret, ttl),
     })))
-    return NextResponse.json({ email: acc.email, classes }, { headers: NO_STORE })
+    // expiresAt — 화면이 이 시각에 스스로 로그인 화면으로 간다(자리를 비운 PC에 아동 결과가 열린 채 남지 않게)
+    return NextResponse.json({ email: acc.email, expiresAt: acc.exp, classes }, { headers: NO_STORE })
   } catch (e) {
     console.error('[teacher/classes] 조회 실패', e)
     return jsonError('반 목록을 불러오지 못했어요.', 502)

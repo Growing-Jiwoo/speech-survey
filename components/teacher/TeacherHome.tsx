@@ -5,19 +5,22 @@
 //  · 고른 반: 결과지 화면(ResultsView)을 선생님 모드로 — 검사 진행 네 단계, 판정 필터, 학생 추가. 반마다 서버가 내준 3시간 결과지
 //    토큰으로 메일 링크와 같은 라우트를 쓴다(GET /api/teacher/classes).
 // [검사 실시]와 [나가기]는 로그아웃하고 `location.replace`로 떠난다 — 학생이 뒤로 가기로 이 화면(아동 실명·결과)을 다시 열지 않게.
+// [검사 실시]는 확인 창으로 먼저 알린다(이 기기가 학생 화면으로 바뀐다, 다른 기기는 학급 코드로). 로그인 3시간이 끝나면 스스로
+// 로그인 화면으로 가고, 한 탭에서 나가면 같은 기기의 다른 탭도 따라 닫힌다(storage 이벤트).
 // 뒤로·앞으로 가기 캐시(bfcache)로 되살아난 화면은 새로고침해 서버가 로그인을 다시 확인하게 한다(체크리스트 3.15).
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { Blip } from '@/components/Blip'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
 import { ResultsView } from '@/components/results/ResultsView'
 import { WritingSheetDialog, type SheetRosterChild } from '@/components/start/WritingSheetDialog'
 import { gradeClassLabel } from '@/lib/format'
 import { postJson, requestJson } from '@/lib/http'
-import { saveClassCode } from '@/lib/survey-state'
+import { loadState, saveClassCode } from '@/lib/survey-state'
 import type { TeacherClass } from '@/lib/teacher'
 import type { SheetLayout } from '@/lib/writing-sheet'
 
@@ -34,11 +37,15 @@ const PICK_KEY = 'kodys.teacher.class'
 const loadPick = () => { try { return localStorage.getItem(PICK_KEY) } catch { return null } }
 const savePick = (id: string) => { try { localStorage.setItem(PICK_KEY, id) } catch { /* 저장이 막힌 브라우저 — 첫 반이 열릴 뿐 */ } }
 
+/** 한 탭에서 나가면 같은 기기의 다른 선생님 페이지 탭도 닫는다 — 학생이 탭만 바꿔 결과를 보지 않게(storage 이벤트는 다른 탭에만 간다) */
+const LOGOUT_KEY = 'kodys.teacher.logout'
+const announceLogout = () => { try { localStorage.setItem(LOGOUT_KEY, String(Date.now())) } catch { /* 다른 탭은 3시간 타이머로 닫힌다 */ } }
+
 export function TeacherHome() {
   const { data, error, refetch } = useQuery({
     queryKey: ['teacher-classes'],
     queryFn: async () => {
-      const r = await requestJson<{ email: string; classes: TeacherClass[] }>('/api/teacher/classes', { method: 'GET' })
+      const r = await requestJson<{ email: string; expiresAt: number; classes: TeacherClass[] }>('/api/teacher/classes', { method: 'GET' })
       if (!r.ok) throw r.status === 401 ? new AuthError() : new Error(r.error)
       return r.data
     },
@@ -49,6 +56,8 @@ export function TeacherHome() {
   const [leaving, setLeaving] = useState(false)
   /** 기록지 인쇄 창 재료를 받는 중 — 학급 조회가 1~2초 걸린다. 누른 줄 모르고 다시 누르지 않게 화면을 덮는다 */
   const [sheetLoading, setSheetLoading] = useState(false)
+  /** [검사 실시] 확인 창을 연 반 — 이 기기가 학생 화면으로 바뀌고 선생님 페이지는 닫힌다는 것을 먼저 알린다 */
+  const [runFor, setRunFor] = useState<TeacherClass | null>(null)
   const [sheet, setSheet] = useState<SheetData | null>(null)
   const [sheetErr, setSheetErr] = useState('')
 
@@ -57,14 +66,36 @@ export function TeacherHome() {
   useEffect(() => { setPick(loadPick()) }, [])
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) location.reload() }
+    // 다른 탭에서 [나가기]·[검사 실시]를 눌렀다
+    const onStorage = (e: StorageEvent) => { if (e.key === LOGOUT_KEY) toLogin() }
     addEventListener('pageshow', onShow)
-    return () => removeEventListener('pageshow', onShow)
+    addEventListener('storage', onStorage)
+    return () => { removeEventListener('pageshow', onShow); removeEventListener('storage', onStorage) }
   }, [])
+  // 로그인 3시간이 끝나는 시각에 스스로 로그인 화면으로 간다 — [나가기]를 잊고 자리를 비운 교실 PC에 아동 실명과 판정이 열린 채
+  // 남지 않게(서버는 그 뒤 요청을 거절하지만 화면은 그대로 보였다). 잠자기에서 깨어나 타이머가 늦는 경우는 탭으로 돌아올 때 확인한다
+  const expiresAt = data?.expiresAt
+  useEffect(() => {
+    if (!expiresAt) return
+    const check = () => { if (Date.now() >= expiresAt) toLogin() }
+    const t = setTimeout(toLogin, Math.max(0, expiresAt - Date.now()))
+    document.addEventListener('visibilitychange', check)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', check) }
+  }, [expiresAt])
 
   async function leave(then: () => void) {
     setLeaving(true)
     await postJson('/api/teacher/logout')  // 실패해도 떠난다 — 출입증은 3시간 뒤 끝나고, 쿠키는 이 기기에만 있다
+    announceLogout()
     then()
+  }
+
+  /** [검사 실시] — 시작 화면은 마지막 학급 코드를 기억해 바로 명단을 연다(app/page.tsx). 그 자리에 이 반 코드를 넣고 로그아웃해 보낸다.
+   *  단 이 기기에 멈춰 둔 검사가 있으면 코드를 덮어쓰지 않는다 — 시작 화면의 「진행 중인 검사」 안내가 그 기억된 코드로 학급을
+   *  가리므로, 덮으면 다른 반의 같은 번호 아이를 「이어서 하기」 대상으로 잘못 보인다. 그때는 코드를 직접 입력한다 */
+  function run(c: TeacherClass) {
+    if (!loadState()) saveClassCode(c.code)
+    void leave(() => location.replace('/'))
   }
 
   if (error && !(error instanceof AuthError)) return (
@@ -131,8 +162,8 @@ export function TeacherHome() {
             teacher={{
               code: cls.code, past: cls.past,
               onPrint: () => void openSheet(cls),
-              // 시작 화면은 마지막 학급 코드를 기억해 바로 명단을 연다(app/page.tsx) — 그 자리에 이 반 코드를 넣고 로그아웃해 보낸다
-              onRun: () => { saveClassCode(cls.code); void leave(() => location.replace('/')) },
+              onRun: () => setRunFor(cls),
+              onExpired: toLogin,
             }} />
         </>
       )}
@@ -142,6 +173,20 @@ export function TeacherHome() {
           cls={{ schoolName: cls.schoolName, grade: cls.grade, classNo: cls.classNo }}
           tag={sheet.sheet.tag} layout={sheet.sheet.layout} roster={sheet.roster} />
       )}
+      <ConfirmDialog open={runFor !== null && !leaving}
+        title="이 기기에서 검사를 시작할까요?"
+        confirmLabel="이 기기에서 시작" cancelLabel="취소"
+        onConfirm={() => { if (runFor) run(runFor) }} onClose={() => setRunFor(null)}>
+        <p className="mt-3 text-sm leading-relaxed text-ink-soft">
+          선생님 페이지는 닫히고(로그아웃) 이 화면이 학생 검사 화면으로 바뀌어요. 다시 들어오려면 비밀번호가 필요해요.
+        </p>
+        {runFor && (
+          <p className="mt-2 text-[13px] leading-relaxed text-ink-mute">
+            태블릿 같은 다른 기기에서 검사하려면 그 기기의 검사 주소에서 학급 코드{' '}
+            <b className="tracking-wider text-ink" translate="no">{runFor.code}</b>를 입력하세요.
+          </p>
+        )}
+      </ConfirmDialog>
       <LoadingOverlay show={leaving || sheetLoading} />
     </main>
   )

@@ -35,6 +35,7 @@ import {
 import { FLUENCY_UNIT, VERDICT_LABEL, fluencyLabel, type CountTaskKey, type TaskKey, type Verdict } from '@/lib/scoring'
 import { VerdictBadge } from '@/components/VerdictBadge'
 import { AddStudentDialog } from './AddStudentDialog'
+import { isEligible } from '@/lib/scan-mapping'
 import { ScanUpload, type ScanOpener } from './ScanUpload'
 import { TeacherSteps } from './TeacherSteps'
 
@@ -146,8 +147,10 @@ export interface TeacherMode {
   past: boolean
   /** [기록지 인쇄] — 페이지가 기록지 인쇄 창을 연다 */
   onPrint: () => void
-  /** [검사 실시] — 페이지가 로그아웃하고 시작 화면으로 보낸다 */
+  /** [검사 실시] — 페이지가 확인 창을 띄우고 로그아웃해 시작 화면으로 보낸다 */
   onRun: () => void
+  /** 결과지 토큰이 끝났다(로그인 3시간) — 페이지가 로그인 화면으로 보낸다 */
+  onExpired: () => void
 }
 
 export function ResultsView({ token, scanLink = false, teacher }: {
@@ -186,6 +189,8 @@ export function ResultsView({ token, scanLink = false, teacher }: {
   const [verdictPick, setVerdictPick] = useState<Verdict | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [addMsg, setAddMsg] = useState('')
+  /** 판정 필터의 「위험 N명 결과지 받기」가 대신 고른 장 — 확인 창에서 [취소]하면 되돌린다(고른 적 없는 체크가 남지 않게) */
+  const [autoPicked, setAutoPicked] = useState(false)
   /** 3단계 [스캔본 올리기]가 ScanUpload의 파일 선택을 열고, 「검사 진행」 카드에 떨어뜨린 파일을 넘긴다 */
   const scanOpenRef = useRef<ScanOpener | null>(null)
   const [scanDrag, setScanDrag] = useState(false)
@@ -348,12 +353,16 @@ export function ResultsView({ token, scanLink = false, teacher }: {
    *  (null을 돌려주면 창은 가진 목록으로 짝짓고, 서버가 대상 검사를 다시 확인한다). 받으면 화면도 새 목록으로 바꾼다. */
   const refreshTargets = async () => {
     const r = await requestJson<Payload>(`/api/results/${token}`, { method: 'GET' })
+    // 선생님 페이지에서 로그인 시간이 끝났다 — 쪽마다 짝지은 뒤에야 올리기가 줄줄이 실패하지 않게 파일을 고른 지금 로그인으로 보낸다
+    if (!r.ok && r.status === 401 && teacher) { teacher.onExpired(); return null }
     if (!r.ok) return null
     queryClient.setQueryData(['results', token], r.data)
     // 스캔본은 학기와 무관하게 그 아이의 가장 최근 제출 검사에 붙는다(올리기 라우트가 다시 확인한다)
     return scanTargetsAcross(r.data.terms)
   }
   const targets = scanTargetsAcross(terms)
+  /** 올리거나 다시 올릴 아이가 있다(스캔 대기·이미 올림) — 다 올린 뒤에도 잘못 붙은 쪽을 바꿀 수 있어야 한다 */
+  const scanEligible = targets.some(isEligible)
   // 이 반에 스캔본 방식 검사가 하나라도 있으면 표 아래 안내에 스캔 설명을 붙인다(범례는 2026-10-22에 뺐다)
   const hasScan = children.some(c => c.sessions.some(x => x.writingMode === 'scan'))
   // 올리기 카드는 어느 학기에서든 — 다른 학기에 스캔본 방식 검사가 있어도 낸다
@@ -429,10 +438,10 @@ export function ResultsView({ token, scanLink = false, teacher }: {
         <>
           {/* 스캔 파일을 탐색기에서 이 카드로 끌어다 놓아도 된다 — 종전 결과지 화면의 스캔 카드가 받던 길(올릴 아이가 있을 때만) */}
           <div className={`rounded-[20px] transition ${scanDrag ? 'ring-2 ring-blue' : ''}`}
-            onDragOver={e => { if (summary.scanWait > 0 && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setScanDrag(true) } }}
+            onDragOver={e => { if (scanEligible && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setScanDrag(true) } }}
             onDragLeave={() => setScanDrag(false)}
-            onDrop={e => { if (summary.scanWait > 0) { e.preventDefault(); setScanDrag(false); scanOpenRef.current?.drop([...e.dataTransfer.files]) } }}>
-            <TeacherSteps past={teacher.past}
+            onDrop={e => { if (scanEligible) { e.preventDefault(); setScanDrag(false); scanOpenRef.current?.drop([...e.dataTransfer.files]) } }}>
+            <TeacherSteps past={teacher.past} canScan={scanEligible}
               counts={{ total: children.length, tested: summary.tested, unsubmitted: summary.unsubmitted, scanWait: summary.scanWait, scored: summary.scored, downloadable: summary.downloadable }}
               onPrint={teacher.onPrint} onRun={teacher.onRun} onScan={() => scanOpenRef.current?.open()}
               onResult={() => setConfirmMode('all')} />
@@ -460,7 +469,7 @@ export function ResultsView({ token, scanLink = false, teacher }: {
             {summary.tested > 0 && (
               // 필터를 켰고 고른 장이 없으면 「위험 N명 결과지 받기」 — 걸러 본 학생을 하나씩 체크하지 않아도 된다
               verdictPick && pickedCount === 0 ? (
-                <button type="button" onClick={() => { setPicked(new Set(shownIds)); setConfirmMode('picked') }} disabled={shownIds.length === 0 || downloading !== null}
+                <button type="button" onClick={() => { setPicked(new Set(shownIds)); setAutoPicked(true); setConfirmMode('picked') }} disabled={shownIds.length === 0 || downloading !== null}
                   className="btn-ghost h-10 px-4 text-[14px]">
                   {`${VERDICT_LABEL[verdictPick]} ${shownIds.length}명 결과지 받기`}
                 </button>
@@ -495,7 +504,9 @@ export function ResultsView({ token, scanLink = false, teacher }: {
       </div>
       </>)}
 
-      {summary.tested === 0 ? (
+      {/* 선생님 페이지는 검사 전에도 명단 표를 보인다 — 명단 확인, 검사 전에 전학 간 학생 빼기, [학생 추가]가 여기서 된다.
+          명단도 검사도 없는 반(관리자 직접 발급)만 빈 칸 */}
+      {summary.tested === 0 && (!teacher || children.length === 0) ? (
         <>
           <section className="card mt-6 overflow-hidden">
             <p className="p-8 text-center text-sm text-ink-mute">아직 검사한 학생이 없어요.</p>
@@ -682,7 +693,7 @@ export function ResultsView({ token, scanLink = false, teacher }: {
           label: `완성된 ${completeIds.length}장만`,
           onClick: () => void download(confirmMode === 'all' ? 'all' : 'picked', completeIds),
         } : undefined}
-        onClose={() => setConfirmMode(null)}>
+        onClose={() => { setConfirmMode(null); if (autoPicked) { setPicked(new Set()); setAutoPicked(false) } }}>
         {/* 두 문장을 한 문단에 붙이면 「만드는 데 몇 / 초 걸려요」처럼 어정쩡하게 감긴다.
             한 줄에 한 가지만 말한다 — 위는 무엇을 받는지, 아래는 얼마나 걸리는지. */}
         <p className="mt-3 text-sm text-ink-soft">

@@ -165,8 +165,9 @@ describe('approvalNoticeText', () => {
     expect(approvalNoticeText(V)).not.toContain('/teacher/password')
   })
 
-  it('[REGRESSION] 코드를 보관하라고 말한다 — 재발급 경로가 없어 잃으면 담당자 문의뿐이다', () => {
+  it('안내를 보관하라고 하고, 학급 코드는 선생님 페이지에서도 볼 수 있다고 말한다(2026-11-29 — 종전에는 재발급 길이 담당자 문의뿐이었다)', () => {
     expect(approvalNoticeText(V)).toContain('보관')
+    expect(approvalNoticeText(V)).toContain('학급 코드는 선생님 페이지에서도 확인하실 수 있습니다.')
   })
 
   it('평문이다 — HTML 태그가 섞이지 않는다(카톡·문자에 그대로 붙인다)', () => {

@@ -200,7 +200,7 @@ export function approvedMail(v: ApprovalNotice & {
         style="color:${C.blue};word-break:break-all">${escapeHtml(v.surveyUrl)}</a></p>
 
       ${H('선생님 페이지')}
-      ${UL(teacherPageLines(teacherUrl).map(escapeHtml))}
+      ${UL(teacherPageLines(teacherUrl, { withButton: !!v.passwordUrl }).map(escapeHtml))}
       ${v.passwordUrl ? `
       <p style="margin:12px 0 0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.passwordUrl)}"
         style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;
@@ -222,8 +222,7 @@ export function approvedMail(v: ApprovalNotice & {
 
       <p style="margin:24px 0 0;padding:12px 14px;background:${C.well};border:1px solid ${C.line};
         border-radius:10px;font-size:13px;color:${C.soft};line-height:1.7">
-        <b>이 메일을 보관해 주시기 바랍니다.</b> 학급 코드는 이 메일로만 전달되고,<br>
-        다시 받으려면 담당자에게 문의하셔야 합니다.</p>`, FOOTER.applied),
+        <b>이 메일을 보관해 주시기 바랍니다.</b> 학급 코드는 선생님 페이지에서도 확인하실 수 있습니다.</p>`, FOOTER.applied),
   }
 }
 

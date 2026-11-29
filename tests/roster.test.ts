@@ -386,6 +386,24 @@ describe('parseRosterGrid — 학년·반 열(기초학습 담당이 여러 반�
     if ('error' in r) throw new Error(r.error)
     expect(r.rows.map(x => [x.grade, x.classNo])).toEqual([['1', '2'], ['2', '1'], ['셋', '1']])  // 못 읽으면 원문
   })
+  it('「학급」 열의 「1-2」·「1학년 2반」은 학년과 반으로 나눠 읽는다', () => {
+    const r = parseRosterGrid([
+      ['학급', '번호', '성명'],
+      ['1-2', '3', '김서아'],
+      ['2학년 1반', '7', '이도윤'],
+    ])
+    if ('error' in r) throw new Error(r.error)
+    expect(r.rows.map(x => [x.grade, x.classNo])).toEqual([['1', '2'], ['2', '1']])
+  })
+  it('[REGRESSION] 「반」과 「학급」이 한 표에 함께 있어도 묶음이 갈리지 않는다 — 뒤쪽 성별·생년월일을 잃지 않게', () => {
+    const r = parseRosterGrid([
+      ['반', '번호', '성명', '학급', '성별', '생년월일'],
+      ['2', '1', '김서아', '1-2', '여', '2019-03-04'],
+    ])
+    if ('error' in r) throw new Error(r.error)
+    expect(r.rows).toHaveLength(1)
+    expect(r.rows[0]).toMatchObject({ childNo: '1', gender: '여', birth: '2019-03-04', classNo: '2' })
+  })
   it('학년·반 열이 없으면 싣지 않는다 — 담임 신청 파일은 그대로', () => {
     const r = parseRosterGrid([['번호', '성명', '성별', '생년월일'], ['1', '김서아', '여', '2019-03-04']])
     if ('error' in r) throw new Error(r.error)

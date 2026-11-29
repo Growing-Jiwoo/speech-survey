@@ -274,6 +274,10 @@ describe('승인 메일의 [비밀번호 정하기]와 여러 반', () => {
     expect(html).toContain('비밀번호 정하기</a>')
     expect(html).toContain('7일')
     expect(approvedMail(one).html).not.toContain('/teacher/password')
+    // 버튼이 있으면 문장도 그 버튼을 가리키고(두 길을 함께 안내하지 않게), 없으면 로그인 화면의 「처음 오셨거나…」
+    expect(html).toContain('아래 [비밀번호 정하기] 버튼으로')
+    expect(html).not.toContain('처음이시면 로그인 화면의')
+    expect(approvedMail(one).html).toContain('처음이시면 로그인 화면의')
     expect(approvalNoticeText(one)).not.toContain('/teacher/password')
   })
   it('여러 반이면 제목에 반 수, 본문에 반별 코드를 싣는다', () => {

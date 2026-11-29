@@ -15,7 +15,8 @@ type Link_ = { email: string; purpose: 'setup' | 'reset' }
 export function TeacherPassword() {
   /** undefined = 아직 주소를 읽지 않음, null = 링크 없이 온 [비밀번호 바꾸기] */
   const [token, setToken] = useState<string | null | undefined>(undefined)
-  const [info, setInfo] = useState<Link_ | 'bad' | null>(null)
+  /** bad = 만료·이미 씀(410), retry = 연결·서버 오류(링크는 멀쩡할 수 있다 — 버리고 새로 받게 하지 않는다) */
+  const [info, setInfo] = useState<Link_ | 'bad' | 'retry' | null>(null)
   const [current, setCurrent] = useState('')
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
@@ -30,9 +31,14 @@ export function TeacherPassword() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 주소는 마운트 뒤에만 읽을 수 있다(서버 렌더에는 없다)
     setToken(t)
     if (!t) return
-    void requestJson<Link_>(`/api/teacher/password?t=${encodeURIComponent(t)}`, { method: 'GET' })
-      .then(r => setInfo(r.ok ? r.data : 'bad'))
+    void lookup(t)
   }, [])
+
+  function lookup(t: string) {
+    setInfo(null)
+    return requestJson<Link_>(`/api/teacher/password?t=${encodeURIComponent(t)}`, { method: 'GET' })
+      .then(r => setInfo(r.ok ? r.data : r.status === 410 ? 'bad' : 'retry'))
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -64,13 +70,19 @@ export function TeacherPassword() {
     </TeacherShell>
   )
 
+  if (token && info === 'retry') return (
+    <TeacherShell title="링크를 확인하지 못했어요" lead="연결이 잠시 불안정했을 수 있어요. 이 링크는 아직 쓸 수 있을 수 있어요.">
+      <button type="button" onClick={() => void lookup(token)} className="cta">다시 시도</button>
+    </TeacherShell>
+  )
+
   if (done) return (
     <TeacherShell title="비밀번호를 바꿨어요" lead="다른 기기에서 들어가 있던 선생님 페이지는 다시 로그인해야 해요.">
       <Link href="/teacher" className="cta">선생님 페이지로 돌아가기</Link>
     </TeacherShell>
   )
 
-  const link = token && info && info !== 'bad' ? info : null
+  const link = token && info && typeof info === 'object' ? info : null
   return (
     <TeacherShell title={link ? '비밀번호 정하기' : '비밀번호 바꾸기'}
       lead={link ? <><b className="text-ink">{link.email}</b><br />이 이메일로 들어올 때 쓸 비밀번호예요.</> : undefined}>

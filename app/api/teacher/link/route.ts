@@ -10,8 +10,9 @@ import { appOrigin, LINK_RESEND_MS, NO_STORE, sendTeacherLink } from '@/lib/teac
 
 export const runtime = 'nodejs'
 
-/** IP당 — 학교 건물은 IP 하나라 넉넉하게. 메일 폭탄과 이메일 열거를 늦추는 선이다 */
-const rateLimited = createRateLimiter(30, 15 * 60_000)
+/** IP당 — 학교 건물이나 교사 연수장은 IP 하나를 수십 명이 함께 쓴다(연수 중 한꺼번에 누른다). 같은 이메일로의 재발송은 DB가
+ *  1분에 한 번으로 막으므로, 이 상한은 낯선 사람이 이메일을 대량으로 넣어 보는 것만 늦추면 된다 */
+const rateLimited = createRateLimiter(200, 15 * 60_000)
 
 export async function POST(req: Request) {
   if (rateLimited(clientIp(req))) return jsonError('요청이 너무 많아요. 잠시 후 다시 시도해 주세요.', 429)

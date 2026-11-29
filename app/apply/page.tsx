@@ -4,7 +4,7 @@
 // 관리자 직접 발급(/admin/codes)과 달리 **이메일이 필수**다 — 접수는 pending 코드만 만들고,
 // 승인 메일이 교사에게 코드가 닿는 유일한 경로다(스펙: 승인이 실제 관문이어야 한다).
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Blip } from '@/components/Blip'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { BatchRoster, type ClassRoster } from '@/components/apply/BatchRoster'
@@ -13,7 +13,7 @@ import { SchoolPicker, type SelectedSchool } from '@/components/SchoolPicker'
 import { Select } from '@/components/Select'
 import { useFileDropGuard } from '@/hooks/useFileDropGuard'
 import { APPLY_CHECKS, CONSENT_NOTICE, SURVEY_NOTICE } from '@/lib/consent'
-import { APPLY_GRADE_OPTIONS, CLASS_OPTIONS, gradeNotice } from '@/lib/format'
+import { APPLY_GRADE_OPTIONS, CLASS_OPTIONS, gradeNotice, termOf } from '@/lib/format'
 import { postJson } from '@/lib/http'
 import type { RosterChild } from '@/lib/roster'
 import { validEmail, validName, validPhone } from '@/lib/validate'
@@ -53,6 +53,15 @@ export default function ApplyPage() {
   const cleanEmailConfirm = emailConfirm.trim()
   const allChecked = checks.every(Boolean)
   const basic = role === 'basic'
+  // 1~2월(한국 시각)이면 지금 학년도(앞 해) — 신청서 안내용. 3~12월은 null(안내 없음). 이 화면은 빌드 때 미리 그려지므로
+  // 날짜는 마운트 뒤에 읽는다(빌드한 날의 날짜가 박히지 않게)
+  const [yearEnd, setYearEnd] = useState<number | null>(null)
+  useEffect(() => {
+    const now = new Date()
+    const year = termOf(now.toISOString()).year
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 날짜는 브라우저에서만 읽는다(위 주석)
+    setYearEnd(year < new Date(now.getTime() + 9 * 3600_000).getUTCFullYear() ? year : null)
+  }, [])
   const filled = school !== null && cleanTeacher !== '' && cleanEmail !== '' && cleanEmailConfirm !== '' && allChecked
     && (basic ? classes !== null : grade !== '' && classNo !== '' && roster !== null)
   // 3학년 이상 안내 — 담임은 고른 학년, 기초학습 담당은 명단의 반 중 가장 높은 학년으로(lib/format gradeNotice)
@@ -136,13 +145,19 @@ export default function ApplyPage() {
           <div role="radiogroup" aria-labelledby="ap-role" className="mt-1.5 grid h-[50px] grid-cols-2 divide-x-[1.5px] divide-line overflow-hidden rounded-xl border-[1.5px] border-line">
             {([['homeroom', '담임'], ['basic', '기초학습 담당']] as const).map(([v, label]) => (
               <button key={v} type="button" role="radio" aria-checked={role === v}
-                // 편집기가 바뀌면 화면의 표가 비므로 확정 명단도 비운다 — 안 보이는 명단이 접수되지 않게
-                onClick={() => { if (v !== role) { setRole(v); setRoster(null); setClasses(null) } }}
+                // 두 편집기는 함께 살아 있다(아래) — 잘못 눌렀다 돌아와도 올린 명단이 그대로다. 접수는 고른 쪽 명단만 보낸다
+                onClick={() => setRole(v)}
                 className={`text-[15px] font-bold transition ${role === v ? 'bg-blue text-white' : 'bg-well text-ink-soft'}`}>{label}</button>
             ))}
           </div>
           {basic && (
             <p className="mt-1.5 text-[12px] leading-relaxed text-ink-mute">맡은 여러 반을 한 번에 신청해요. 학년과 반은 아래 명단에서 받아요.</p>
+          )}
+          {/* 1~2월 신청은 지금 학년도 반으로 등록되고 3월 1일부터 새 검사가 막힌다(migration 012) — 새 학년도 반을 미리 신청하지 않게 알린다 */}
+          {yearEnd !== null && (
+            <p role="note" className="mt-2.5 rounded-[14px] border border-amber/40 bg-amber/10 p-3 text-[13px] leading-relaxed text-amber">
+              지금 신청하시는 반은 {yearEnd}학년도 반으로 등록돼 2월 말까지 검사할 수 있어요. 3월부터 검사할 새 학년도 반은 3월에 신청해 주세요.
+            </p>
           )}
           <label className="mt-4 block text-[13px] font-bold text-ink-soft">학교명</label>
           <SchoolPicker value={school} onSelect={setSchool} />
@@ -211,8 +226,9 @@ export default function ApplyPage() {
             번호·이름·성별·생년월일 <b className="text-ink-soft">네 칸만</b> 써요.
             주민등록번호가 들어 있으면 읽지 않고 버려요.
           </p>
-          {/* 역할을 바꾸면 다른 편집기로 갈아 끼운다 — 올린 명단은 비워진다(위 역할 단추가 확정 명단도 함께 비운다) */}
-          {basic ? <BatchRoster onChange={setClasses} /> : <RosterEditor onChange={setRoster} />}
+          {/* 역할을 바꿔도 편집기를 지우지 않고 숨긴다 — 바꾸는 순간 올리고 고친 명단이 사라지면 처음부터 다시 해야 한다 */}
+          <div hidden={!basic}><BatchRoster onChange={setClasses} /></div>
+          <div hidden={basic}><RosterEditor onChange={setRoster} /></div>
         </section>
 
         <section className="card mt-4 p-5">

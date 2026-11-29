@@ -33,8 +33,10 @@ function CheckIcon() {
   )
 }
 
-export function TeacherSteps({ counts, past = false, onPrint, onRun, onScan, onResult }: {
+export function TeacherSteps({ counts, past = false, canScan, onPrint, onRun, onScan, onResult }: {
   counts: StepCounts
+  /** 올리거나 다시 올릴 아이가 있다(스캔 대기·이미 올림) — 다 올린 뒤에도 잘못 붙은 쪽을 바꿀 수 있게 버튼을 켜 둔다 */
+  canScan: boolean
   /** 지난 학년도 학급 — 새 검사를 못 하므로(migration 012) 기록지 인쇄와 검사 실시를 끄고 결과 쪽만 남긴다 */
   past?: boolean
   onPrint: () => void; onRun: () => void; onScan: () => void; onResult: () => void
@@ -50,10 +52,14 @@ export function TeacherSteps({ counts, past = false, onPrint, onRun, onScan, onR
       // 명단 없이 발급된 반(관리자 직접 발급)은 명단 수가 0이다 — 「명단 0명」이라고 하지 않는다
       body: tested === 0 ? (total > 0 ? <>명단 {total}명, 아직 시작 전이에요.</> : '아직 시작 전이에요.')
         : <>{done === total ? <>{total}명 모두 마쳤어요.</> : <>{total}명 중 <b className="text-ink">{done}명</b> 마쳤어요.</>}
-          {unsubmitted > 0 && <><br /><b className="text-rec-deep">{unsubmitted}명</b>은 다시 검사해야 해요.</>}</> },
-    { key: 'scan', title: '스캔본 올리기', action: '스캔본 올리기', onClick: onScan, done: tested > 0 && scanWait === 0,
-      disabled: scanWait === 0,
-      body: tested === 0 ? '검사를 마치면 기록지를 스캔해 올려 주세요.'
+          {/* 제출 전 = 다른 기기에서 진행 중이거나 [저장하고 나가기]로 멈춘 검사도 있다 — 「다시 검사」로만 말하면 이어서 할 수 있는
+              아이를 처음부터 다시 검사한다 */}
+          {unsubmitted > 0 && <><br /><b className="text-amber">{unsubmitted}명</b>은 아직 제출 전이에요. 이어서 하거나 다시 검사해 주세요.</>}</> },
+    // 다 올린 뒤에도 켜 둔다(「다시 올리기」) — 흐리거나 다른 아이에게 붙은 쪽을 바꿀 길이 여기뿐이다
+    { key: 'scan', title: '스캔본 올리기', action: scanWait === 0 && canScan ? '다시 올리기' : '스캔본 올리기', onClick: onScan,
+      done: done > 0 && scanWait === 0,
+      disabled: !canScan,
+      body: done === 0 ? '검사를 마치면 기록지를 스캔해 올려 주세요.'
         : scanWait > 0 ? <><b className="text-amber">{scanWait}명</b>의 기록지를 기다리고 있어요.</>
         : '올릴 기록지를 모두 올렸어요.' },
     { key: 'result', title: '결과 받기', action: '결과지 받기', onClick: onResult, done: false, disabled: downloadable === 0,
