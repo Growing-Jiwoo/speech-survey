@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { approvalNoticeText, birthLabel, classLabel, contactLabel, fmtDuration, gradeClassLabel, pad2, reportDateLabel, semesterOf, sheetDateLabel, deleteRetestNote,
-  parseTermKey, termKey, termKeyOf, termLabel, termOf } from '@/lib/format'
+  parseTermKey, termKey, termKeyOf, termLabel, termOf, gradeNotice, APPLY_GRADE_OPTIONS } from '@/lib/format'
 import { APPLY_CHECKS, CONSENT_NOTICE, RETENTION_LABEL, SURVEY_NOTICE } from '@/lib/consent'
 
 describe('fmtDuration — 초 → m:ss (미상은 —)', () => {
@@ -200,5 +200,20 @@ describe('deleteRetestNote — 검사 기록 삭제 확인 창(담당자 질문 
   })
   it('한 번만 검사한 아이는 null — 창이 종전 문구를 쓴다', () => {
     expect(deleteRetestNote(null)).toBeNull()
+  })
+})
+
+describe('3학년 이상 신청 — 담당자 확정 2026-11-29', () => {
+  it('신청서 학년은 1~6학년', () => {
+    expect(APPLY_GRADE_OPTIONS.map(o => o.value)).toEqual(['1', '2', '3', '4', '5', '6'])
+  })
+  it('3학년 이상을 고를 때만 2학년 기준 안내가 나온다(고르기 전 0, 1·2학년은 없음)', () => {
+    for (const g of [0, 1, 2]) expect(gradeNotice(g)).toBeNull()
+    for (const g of [3, 6]) expect(gradeNotice(g)).toBe('이 검사는 초등학교 1, 2학년용이에요. 3학년 이상 학생은 2학년과 같은 기준으로 결과가 나와요.')
+  })
+  it('고지 수집 항목은 「교사 성명·연락처」 — 담임이 아닌 선생님도 신청한다', () => {
+    const items = CONSENT_NOTICE.find(n => n.label === '수집 항목')!.value
+    expect(items).toContain('교사 성명·연락처')
+    expect(items).not.toContain('담임교사')
   })
 })

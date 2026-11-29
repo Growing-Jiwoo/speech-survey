@@ -196,7 +196,7 @@ export function ResultSheet({
   }, [])
 
   const { taskMax, sentenceWordsMax, readMax, writeMax, cutoff } = scoringFor(form)
-  // 양식의 기준이 임시값이거나 이 학년의 양식이 아니면(3~6학년 폴백) 임시 — lib/scoring criteriaProvisional
+  // 양식의 기준이 임시값이거나 이 학년의 양식이 아니면 임시(3~6학년의 2학년 양식은 확정 규칙) — lib/scoring criteriaProvisional
   const provisional = criteriaProvisional(form, session.grade)
   // 결과보고서 PDF 라우트·교사 결과지와 같은 함수로 미녹음을 고정한 뒤 계산한다 — 저장 전에도 화면과 인쇄물이 같다.
   const entered = { marks, sentences, times, writing: scanMode ? written : writing }

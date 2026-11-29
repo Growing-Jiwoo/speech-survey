@@ -197,13 +197,13 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
     expect(link).toContain('예시초 2학년 단일학급의 검사 결과지를 받으실 수 있어요.')
   })
 
-  it('[REGRESSION] 낱말·문장은 학년이 아니라 양식의 쓰기 과제로 고른다 — 3학년은 1학년 양식(낱말 쓰기)이다', () => {
+  it('[REGRESSION] 낱말·문장은 학년이 아니라 양식의 쓰기 과제로 고른다 — 3학년은 2학년 양식(문장 쓰기)이다', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 3, classNo: 1, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(3) }
-    expect(v.writing.kind).toBe('word')
+    expect(v.writing.kind).toBe('sentence')
     for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
-      expect(out).toContain('받아쓰기는 아래 낱말로 진행해')
-      expect(out).toContain('불러 줄 낱말이')
-      expect(out).not.toContain('불러 줄 문장')
+      expect(out).toContain('받아쓰기는 아래 문장으로 진행해')
+      expect(out).toContain('불러 줄 문장')
+      expect(out).not.toContain('불러 줄 낱말')
     }
   })
 

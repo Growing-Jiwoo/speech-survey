@@ -1003,7 +1003,7 @@ export type SessionListRow = SessionRow & {
   final: Verdict | 'unscored' | null
   /** 결과보고서를 받을 수 있는 검사인지(읽기 두 과제 채점 완료 — 교사 결과지와 같은 기준). 「결과지 받기」 창이 반마다 센다 */
   sheetReady: boolean
-  /** 판정 기준이 임시값인지(lib/scoring `criteriaProvisional`: 1학기 양식·3~6학년 폴백). 목록이 「임시」를 붙인다 */
+  /** 판정 기준이 임시값인지(lib/scoring `criteriaProvisional`: 1학기 양식·종전 1학년 양식으로 검사한 3~6학년). 목록이 「임시」를 붙인다 */
   provisional: boolean
 }
 

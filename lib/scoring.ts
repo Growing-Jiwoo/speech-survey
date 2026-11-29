@@ -22,13 +22,14 @@ export function itemMaxWords(item: SurveyItem): number {
  * 기준이 임시값인 세션인지 — 「임시 기준 · 확정 전」 표시(관리자·교사 화면)가 이것을 본다.
  *
  * 양식의 기준이 개발 판단으로 정한 임시값이거나(`SurveyForm.provisional` — 1학기 양식, 사용자 확정 2026-08-11 「임시로
- * 일단 해두고 나중에 바꾼다」), **세션의 학년이 양식의 담당 학년이 아니면**(3~6학년이 1학년 양식으로 폴백) 임시다.
- * 폴백 세션은 1학년 기준으로 판정되므로, 양식의 기준이 확정이어도 그 학년의 판정으로는 확정이 아니다.
+ * 일단 해두고 나중에 바꾼다」), **세션의 학년이 양식의 담당 학년이 아니면** 임시다. 3~6학년은 2학년 양식·기준으로
+ * 판정하는 것이 담당자 확정(2026-11-29)이라 2학년 양식이면 임시가 아니다. 종전 규칙(2026-10-22~11-29)으로 1학년 양식에서
+ * 검사한 3~6학년 세션은 1학년 기준 판정이라 그대로 임시다.
  * 결과보고서 PDF는 담당자 양식을 1:1로 따르므로 이 표시를 싣지 않는다 — 시범 운영 중 나온 판정이 실제 판정으로
  * 학교에 전달되는 것을 막는 것은 화면의 표시뿐이다.
  */
 export function criteriaProvisional(form: SurveyForm, grade: number): boolean {
-  return form.provisional || !form.grades.includes(grade)
+  return form.provisional || !form.grades.includes(Math.min(grade, 2))
 }
 
 export type TaskKey = 'wordReading' | 'sentenceReading' | 'writing'

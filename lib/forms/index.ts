@@ -84,8 +84,8 @@ export interface SurveyForm {
   cutoff: { wordReading: Cutoff; sentenceReading: Cutoff; writing: Cutoff }
   /**
    * 기준이 **개발 판단으로 정한 임시값**인지. true면 관리자·교사 화면에 「임시 기준 · 확정 전」이 붙는다
-   * (결과보고서 PDF는 담당자 양식이라 싣지 않는다). 담당 학년이 아닌 세션(3~6학년 폴백)도 임시로 본다 —
-   * lib/scoring `criteriaProvisional`.
+   * (결과보고서 PDF는 담당자 양식이라 싣지 않는다). 담당 학년이 아닌 세션도 임시로 본다 — 단 3~6학년이 2학년 양식으로
+   * 검사한 것은 담당자 확정 규칙이라 임시가 아니다(lib/scoring `criteriaProvisional`).
    */
   provisional: boolean
   /** 결과보고서 PDF에서 학년마다 다른 서식 */
@@ -143,12 +143,13 @@ export function formForGrade(grade: number): SurveyForm {
 
 /**
  * 새 세션의 양식 — 학년과 검사일의 학기로 고른다(학기 경계 3~8월 1학기·9~2월 2학기는 담당자 확정 2026-10-20).
- * 담당 양식이 없는 학년(3~6)은 **같은 학기의 1학년 양식**으로 폴백한다 — 그 학년 검사지를 아직 받지 못했다.
- * 그 세션의 판정은 1학년 기준이라 임시로 표시한다(lib/scoring `criteriaProvisional`).
+ * 담당 양식이 없는 학년(3~6)은 **같은 학기의 2학년 양식**으로 검사하고 2학년 기준으로 판정한다 — 담당자 확정(2026-11-29,
+ * 「2학년 이상은 모두 2학년 기준으로 결과가 나오면 되겠습니다」, 선생님들께도 그렇게 안내함). 종전(2026-10-22~)에는 1학년 양식으로
+ * 폴백하고 임시 기준으로 표시했다 — 그때 만든 세션은 form_id가 1학년 양식이라 그대로 그려진다.
  */
 export function formFor(grade: number, semester: 1 | 2): SurveyForm {
   const of = (g: number) => FORMS.find(f => f.semester === semester && f.grades.includes(g))
-  return of(grade) ?? of(1) ?? DEFAULT_FORM
+  return of(grade) ?? of(2) ?? DEFAULT_FORM
 }
 
 /**
