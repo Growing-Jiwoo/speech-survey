@@ -13,8 +13,8 @@ import { SECTION_LABEL, isRecordingPage, itemsFor, sentenceFitEm, toggleChecklis
 import { isFatalFormError, useSurveyForm } from '@/hooks/useSurveyForm'
 import { canAdvance, recordingNav, skippedAfter, visiblePages } from '@/lib/survey-flow'
 import {
-  clearState, loadState, nextAttemptNo, resolveWritingMode, saveState, saveWritingModePref, settleLostUploads, unsavedPages,
-  updateSavedState, withPendingUpload, withoutPendingUpload, type SurveyState, type WritingMode,
+  clearState, loadState, nextAttemptNo, resolveWritingMode, saveState, settleLostUploads, unsavedPages,
+  updateSavedState, withPendingUpload, withoutPendingUpload, type SurveyState,
 } from '@/lib/survey-state'
 import { uploadRecording, type UploadResult } from '@/lib/upload'
 import {
@@ -34,7 +34,7 @@ import { RetryBanner } from '@/components/survey/RetryBanner'
 import { SectionIntro } from '@/components/survey/SectionIntro'
 import { SentenceWritingPage } from '@/components/survey/SentenceWritingPage'
 import { WritingPage } from '@/components/survey/WritingPage'
-import { ScanWritingPanel, WritingModeToggle } from '@/components/survey/WritingMode'
+import { ScanWritingPanel } from '@/components/survey/WritingMode'
 import type { WriteValue } from '@/lib/scoring'
 
 
@@ -385,8 +385,7 @@ function SurveyInner() {
     // 연습 페이지에서는 곧바로 본 검사로 넘기지 않고 "연습이 끝났다"를 한 화면 보여준다
     // (연습과 본 검사의 경계가 화면에 없다는 피드백 — 2026-08-12).
     if (!fromReview && page.practice) { setPracticeEnd(true); return }
-    // 쓰기 페이지를 떠날 때 **그때 보이던 방식**을 이 검사에 고정한다 — 토글을 안 누르면 방식은 기기 기본값에서
-    // 읽히는데, 같은 기기의 다른 탭에서 기본값이 바뀌면 제출 때 다른 방식으로 나가 화면에서 고른 쓰기가 버려진다.
+    // 쓰기 페이지를 떠날 때 **그때 보이던 방식**을 이 검사에 고정한다(늘 스캔본 — 고르던 때 화면에 표시하던 검사만 화면 방식).
     if (page.section === f.writingSection && st && !st.writingMode) patch({ writingMode })
     goNext()
   }
@@ -401,12 +400,6 @@ function SurveyInner() {
 
   function changeWriting(code: string, v: WriteValue) {
     patch(prev => ({ writing: { ...prev.writing, [code]: v } }))
-  }
-
-  /** 쓰기 방식 — 이 검사에 기록하고, 다음 아이를 위해 기기 기본값으로도 남긴다(사용자 확정 2026-09-30). */
-  function changeWritingMode(m: WritingMode) {
-    saveWritingModePref(m)
-    patch({ writingMode: m })
   }
 
   async function retryUpload(code: string) {
@@ -554,9 +547,10 @@ function SurveyInner() {
                   onRecorded={handleRecorded} stopRef={stopRecording} />
               )}
 
-              {/* 쓰기는 방식을 먼저 고른다 — 스캔본 방식이면 표시 없이 넘어가고 담당자가 스캔본을 채점한다. */}
+              {/* 쓰기는 늘 스캔본 — 표시 없이 넘어가고 담당자가 스캔본을 채점한다(lib/survey-state resolveWritingMode).
+                  화면 입력 두 갈래는 고르던 때 화면에 표시하던 진행 중 검사를 끝내기 위해서만 남는다. */}
               {page.section === f.writingSection && writingMode === 'scan' && (
-                <ScanWritingPanel toggle={<WritingModeToggle mode={writingMode} onChange={changeWritingMode} />}
+                <ScanWritingPanel
                   items={page.items} kind={page.section === 'word_writing' ? 'word' : 'sentence'}
                   childNo={st.childNo} childName={st.childName}
                   screenMarks={page.items.filter(i => st.writing[i.code] !== undefined).length} />
@@ -564,7 +558,6 @@ function SurveyInner() {
 
               {page.section === 'word_writing' && writingMode === 'screen' && (
                 <WritingPage items={page.items} value={st.writing}
-                  toggle={<WritingModeToggle mode={writingMode} onChange={changeWritingMode} />}
                   onChange={changeWriting}
                   onSetAll={v => patch(prev => ({
                     // 아직 고르지 않은 칸만 채운다 — 이미 고른 값을 덮지 않는다(WritingPage 주석)
@@ -574,7 +567,6 @@ function SurveyInner() {
 
               {page.section === 'sentence_writing' && writingMode === 'screen' && (
                 <SentenceWritingPage items={page.items} value={st.writing}
-                  toggle={<WritingModeToggle mode={writingMode} onChange={changeWritingMode} />}
                   onChange={changeWriting} />
               )}
 
