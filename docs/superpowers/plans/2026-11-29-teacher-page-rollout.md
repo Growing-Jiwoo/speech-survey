@@ -42,20 +42,20 @@
 ## 2단계 — 12월 중순 사용 개시 전에 (A안)
 
 **2-1. 3학년 이상과 고지 문구 — 브랜치 `feat/grade3-as-grade2`**
-- [x] 2.1 코드 — `formFor` 폴백을 2학년으로, `criteriaProvisional`(3~6학년의 2학년 양식은 확정 규칙), 신청 1~6학년(`APPLY_GRADES`),
+- [x] 2.1 (#151) 코드 — `formFor` 폴백을 2학년으로, `criteriaProvisional`(3~6학년의 2학년 양식은 확정 규칙), 신청 1~6학년(`APPLY_GRADES`),
       서버 검증 문구, 신청서에서 3학년 이상을 고를 때만 안내(`gradeNotice`, 결과보고서에는 넣지 않음). 승인 메일 받아쓰기는 자동으로
       2학년 문장. 종전에 1학년 양식으로 검사한 3~6학년 세션은 그대로 두고 임시로 표시
-- [x] 2.2 고지 수집 항목 「교사 성명·연락처」(`lib/consent.ts`) — 바꾼 뒤 받는 신청부터. 이용 목적의 「선생님 페이지 로그인」은 3.24
-- [x] 2.3 테스트 — 깨지는 곳 `tests/schema.test.ts:185`, `tests/scoring.test.ts:54`, `tests/db.test.ts:908`, `tests/forms.test.ts:34`,
+- [x] 2.2 (#151) 고지 수집 항목 「교사 성명·연락처」(`lib/consent.ts`) — 바꾼 뒤 받는 신청부터. 이용 목적의 「선생님 페이지 로그인」은 3.24
+- [x] 2.3 (#151) 테스트 — 깨지는 곳 `tests/schema.test.ts:185`, `tests/scoring.test.ts:54`, `tests/db.test.ts:908`, `tests/forms.test.ts:34`,
       `tests/mail.test.ts:200`(3학년 받아쓰기), `tests/scores-route.test.ts:178`(옛 규칙 경로 — 설명만 확인). `gradeNotice` 테스트 추가
-- [x] 2.4 문서 — `README.md`(완료), `lib/forms/README.md:51`, `lib/pdf/README.md:40`, `app/apply/README.md:39`, `app/api/apply/README.md:16`,
+- [x] 2.4 (#151) 문서 — `README.md`(완료), `lib/forms/README.md:51`, `lib/pdf/README.md:40`, `app/apply/README.md:39`, `app/api/apply/README.md:16`,
       `docs/handoff-checklist/README.md` 1번 표(「3~6학년 폴백」), 주석 출처 표기(CLAUDE.md §1)
-- [x] 2.5 QA 목록 `docs/qa/2026-10-22-full-e2e.md` — B3·B24(1·2학년만), B1(고지 문구) 고치기. 설명서 캡처에 학년 목록·고지 표가
+- [x] 2.5 (#151) QA 목록 `docs/qa/2026-10-22-full-e2e.md` — B3·B24(1·2학년만), B1(고지 문구) 고치기. 설명서 캡처에 학년 목록·고지 표가
       찍혀 있는지 확인 — **설명서에 학년 목록·「담임교사」 문구 없음(확인함)**
-- [x] 2.6 **(사용자, 읽기만)** 운영 DB에 이미 발급된 3~6학년 학급·세션이 있는지 확인. 있으면 배포 뒤 새 검사는 2학년 양식이 되어
+- [x] 2.6 (#151) **(사용자, 읽기만)** 운영 DB에 이미 발급된 3~6학년 학급·세션이 있는지 확인. 있으면 배포 뒤 새 검사는 2학년 양식이 되어
       **한 반 안에서 양식이 섞이고 미리 뽑은 1학년 낱말 기록지와 맞지 않는다**(`lib/db.ts:48`) → 그 반 선생님께 기록지를 다시 뽑게
       안내할지 정한다. **확인함(2026-11-29): 3~6학년 학급 0건, 세션 0건 — 섞일 반이 없다**
-- [ ] 2.7 네 가지 검사 + `TZ=UTC npm test`, `next-env.d.ts` 되돌리기, 화면 확인(신청서 3학년 선택), PR
+- [~] 2.7 (#151 — 검사·화면 확인 끝, 머지 대기) 네 가지 검사 + `TZ=UTC npm test`, `next-env.d.ts` 되돌리기, 화면 확인(신청서 3학년 선택), PR
 
 **2-2. 쓰기 스캔본 통일 — 담당자 요청(첫 메시지), 「12월 안내 전」 약속**
 - [ ] 2.8 검사 중 쓰기 방식 고르기(`components/survey/WritingMode.tsx`)를 없애고 늘 스캔본으로. 화면 방식으로 끝난 기록은 그대로.
