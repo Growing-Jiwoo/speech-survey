@@ -1,10 +1,13 @@
 // app/apply/page.tsx — 교사 신청 화면(공개). 학급 정보 + 명단 + 동의 → POST /api/apply.
+// 「신청하는 선생님」이 담임이면 한 반(학년·반 선택 + 명단 하나), 기초학습 담당이면 여러 반(BatchRoster — 명단을 반별로 나눠 반마다
+// 학급 코드를 만든다)이다(체크리스트 3.17 — 담당자 요청 2026-11-29).
 // 관리자 직접 발급(/admin/codes)과 달리 **이메일이 필수**다 — 접수는 pending 코드만 만들고,
 // 승인 메일이 교사에게 코드가 닿는 유일한 경로다(스펙: 승인이 실제 관문이어야 한다).
 'use client'
 import { useState } from 'react'
 import { Blip } from '@/components/Blip'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
+import { BatchRoster, type ClassRoster } from '@/components/apply/BatchRoster'
 import { RosterEditor } from '@/components/apply/RosterEditor'
 import { SchoolPicker, type SelectedSchool } from '@/components/SchoolPicker'
 import { Select } from '@/components/Select'
@@ -19,6 +22,10 @@ const inputCls = 'mt-1.5 h-[50px] w-full rounded-xl border-[1.5px] border-line b
 const labelCls = 'mt-4 block text-[13px] font-bold text-ink-soft'
 
 export default function ApplyPage() {
+  /** 신청하는 선생님 — 담임(한 반) / 기초학습 담당(여러 반) */
+  const [role, setRole] = useState<'homeroom' | 'basic'>('homeroom')
+  /** 기초학습 담당의 반 목록 — 다 맞을 때만 배열(BatchRoster가 유효성을 소유한다) */
+  const [classes, setClasses] = useState<ClassRoster[] | null>(null)
   const [school, setSchool] = useState<SelectedSchool | null>(null)
   // 학년은 빈칸에서 시작한다 — 종전 기본값 「1학년」은 2학년 담임이 지나치면 그대로 접수돼 학급 전체가
   // 1학년 검사지로 검사된다(학년이 문항 구성을 정한다). 옆의 반 칸처럼 직접 고르게 한다.
@@ -45,8 +52,11 @@ export default function ApplyPage() {
   const cleanEmail = email.trim()
   const cleanEmailConfirm = emailConfirm.trim()
   const allChecked = checks.every(Boolean)
-  const filled = school !== null && grade !== '' && classNo !== '' && cleanTeacher !== ''
-    && cleanEmail !== '' && cleanEmailConfirm !== '' && roster !== null && allChecked
+  const basic = role === 'basic'
+  const filled = school !== null && cleanTeacher !== '' && cleanEmail !== '' && cleanEmailConfirm !== '' && allChecked
+    && (basic ? classes !== null : grade !== '' && classNo !== '' && roster !== null)
+  // 3학년 이상 안내 — 담임은 고른 학년, 기초학습 담당은 명단의 반 중 가장 높은 학년으로(lib/format gradeNotice)
+  const notice = gradeNotice(basic ? Math.max(0, ...(classes ?? []).map(c => c.grade)) : Number(grade))
 
   /** [신청하기] — 서버 스키마(applySchema)와 같은 규칙으로 선검증한 뒤 접수한다.
    *  성공 분기에서는 busy를 풀지 않는다(app/page.tsx의 begin()과 같은 이유) — 접수 완료
@@ -54,21 +64,21 @@ export default function ApplyPage() {
    *  두 개 생기고, 관리자가 같은 학급을 두 번 승인하게 된다. */
   async function submit() {
     if (!school) { setErr('학교를 선택해 주세요.'); return }
-    if (grade === '') { setErr('학년을 선택해 주세요.'); return }
-    if (classNo === '') { setErr('반을 선택해 주세요.'); return }
+    if (!basic && grade === '') { setErr('학년을 선택해 주세요.'); return }
+    if (!basic && classNo === '') { setErr('반을 선택해 주세요.'); return }
     if (!validName(cleanTeacher)) { setErr('선생님 성함은 한글이나 영어로만 쓸 수 있어요.'); return }
     if (!validEmail(cleanEmail)) { setErr('이메일 형식을 확인해 주세요. (예: name@example.com)'); return }
     if (cleanEmail !== cleanEmailConfirm) { setErr('이메일이 서로 달라요. 다시 확인해 주세요.'); return }
     if (cleanPhone && !validPhone(cleanPhone)) { setErr('전화번호 형식으로 입력해 주세요. (예: 01012345678)'); return }
-    if (!roster) { setErr('학급 명단을 확인해 주세요.'); return }
+    if (basic ? !classes : !roster) { setErr(basic ? '반마다 학년·반과 명단을 확인해 주세요.' : '학급 명단을 확인해 주세요.'); return }
     if (!allChecked) { setErr('검사 안내를 읽고 동의 항목 3개에 모두 체크해 주세요.'); return }
 
     setErr(''); setBusy(true)
     const r = await postJson('/api/apply', {
       region: school.region, schoolId: school.schoolId, schoolName: school.schoolName,
-      grade: Number(grade), classNo: Number(classNo),
       teacherName: cleanTeacher, teacherPhone: cleanPhone, teacherEmail: cleanEmail,
-      roster,
+      role,
+      classes: basic ? classes : [{ grade: Number(grade), classNo: Number(classNo), roster }],
     }, '신청을 접수하지 못했어요. 다시 시도해 주세요.')
     if (!r.ok) { setBusy(false); setErr(r.error); return }
     setDone(true)
@@ -82,7 +92,7 @@ export default function ApplyPage() {
       <h1 className="mt-6 text-xl font-bold">신청이 접수됐어요.</h1>
       {/* 종전은 「접수됐어요」(해요체)와 「보내드립니다」(합니다체)가 한 화면에 섞여 있었다. */}
       <p className="mt-3 text-center text-sm leading-relaxed text-ink-soft">
-        담당자가 명단을 확인한 뒤 학급 코드를 보내드려요.<br />
+        담당자가 명단을 확인한 뒤 {basic ? '반마다 학급 코드를' : '학급 코드를'} 보내드려요.<br />
         <b className="text-ink">{cleanEmail}</b> 메일함을 확인해 주세요.
       </p>
       <p className="mt-6 text-center text-[12px] leading-relaxed text-ink-mute">
@@ -120,9 +130,22 @@ export default function ApplyPage() {
       <form className="mt-8 w-full" autoComplete="off" onSubmit={e => e.preventDefault()}>
         <section className="card p-5">
           <h2 className="text-[15px] font-bold">학교와 선생님 정보</h2>
+          {/* 기초학습 담당은 여러 반을 한 번에 신청한다 — 학년·반은 명단에서 받는다(담당자 요청 2026-11-29) */}
+          <span className="mt-4 block text-[13px] font-bold text-ink-soft" id="ap-role">신청하는 선생님</span>
+          <div role="radiogroup" aria-labelledby="ap-role" className="mt-1.5 grid h-[50px] grid-cols-2 divide-x-[1.5px] divide-line overflow-hidden rounded-xl border-[1.5px] border-line">
+            {([['homeroom', '담임'], ['basic', '기초학습 담당']] as const).map(([v, label]) => (
+              <button key={v} type="button" role="radio" aria-checked={role === v}
+                // 편집기가 바뀌면 화면의 표가 비므로 확정 명단도 비운다 — 안 보이는 명단이 접수되지 않게
+                onClick={() => { if (v !== role) { setRole(v); setRoster(null); setClasses(null) } }}
+                className={`text-[15px] font-bold transition ${role === v ? 'bg-blue text-white' : 'bg-well text-ink-soft'}`}>{label}</button>
+            ))}
+          </div>
+          {basic && (
+            <p className="mt-1.5 text-[12px] leading-relaxed text-ink-mute">맡은 여러 반을 한 번에 신청해요. 학년과 반은 아래 명단에서 받아요.</p>
+          )}
           <label className="mt-4 block text-[13px] font-bold text-ink-soft">학교명</label>
           <SchoolPicker value={school} onSelect={setSchool} />
-          <div className="flex gap-2.5">
+          {!basic && <div className="flex gap-2.5">
             <div className="flex-1">
               <label className={labelCls} htmlFor="ap-grade">학년</label>
               <div className="mt-1.5">
@@ -137,11 +160,11 @@ export default function ApplyPage() {
                   onChange={setClassNo} options={CLASS_OPTIONS} />
               </div>
             </div>
-          </div>
+          </div>}
           {/* 3학년 이상이면 2학년 기준으로 판정된다는 안내 — 신청서에서만 보인다(lib/format gradeNotice) */}
-          {gradeNotice(Number(grade)) && (
+          {notice && (
             <p role="note" className="mt-2.5 rounded-[14px] border border-amber/40 bg-amber/10 p-3 text-[13px] leading-relaxed text-amber">
-              {gradeNotice(Number(grade))}
+              {notice}
             </p>
           )}
           <label className={labelCls} htmlFor="ap-teacher">선생님 성함</label>
@@ -179,7 +202,7 @@ export default function ApplyPage() {
         </section>
 
         <section className="card mt-4 p-5">
-          <h2 className="text-[15px] font-bold">학급 명단</h2>
+          <h2 className="text-[15px] font-bold">{basic ? '학생 명단 (여러 반)' : '학급 명단'}</h2>
           <p className="mt-1 mb-4 text-[12px] leading-relaxed text-ink-mute">
             {/* "그 밖의 정보는 저장하지 않아요"보다 구체적으로 — 명렬표를 올릴 때 교사가
                 실제로 걱정하는 것은 주민등록번호다. 2중 차단이 실제 기능이므로 그것을 말한다
@@ -187,7 +210,8 @@ export default function ApplyPage() {
             번호·이름·성별·생년월일 <b className="text-ink-soft">네 칸만</b> 써요.
             주민등록번호가 들어 있으면 읽지 않고 버려요.
           </p>
-          <RosterEditor onChange={setRoster} />
+          {/* 역할을 바꾸면 다른 편집기로 갈아 끼운다 — 올린 명단은 비워진다(위 역할 단추가 확정 명단도 함께 비운다) */}
+          {basic ? <BatchRoster onChange={setClasses} /> : <RosterEditor onChange={setRoster} />}
         </section>
 
         <section className="card mt-4 p-5">
@@ -243,7 +267,7 @@ export default function ApplyPage() {
           className="cta mt-5">신청하기</button>
         {!filled && (
           <p className="mt-2 text-center text-[12px] leading-relaxed text-ink-mute">
-            학급 정보와 명단을 채우고 동의 항목 3개에 체크하면 신청할 수 있어요.
+            {basic ? '반마다 학년·반과 명단을 채우고' : '학급 정보와 명단을 채우고'} 동의 항목 3개에 체크하면 신청할 수 있어요.
           </p>
         )}
       </form>

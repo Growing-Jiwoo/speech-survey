@@ -93,7 +93,7 @@ export function CodeIssuer() {
     if (cleanTeacher === '') { setErr('담임교사명을 입력해 주세요.'); return }
     if (!validName(cleanTeacher)) { setErr('담임교사명은 한글이나 영어로만 쓸 수 있어요.'); return }
     // 이메일 필수(사용자 확정 2026-09-22, 담당자 회신 아님) — 결과지 링크가 이 주소로만 간다.
-    if (!cleanEmail) { setErr('담임 이메일을 입력해 주세요. 결과지 링크를 이 주소로 보내요.'); return }
+    if (!cleanEmail) { setErr('담임 이메일을 입력해 주세요. 선생님 페이지에 이 주소로 들어와요.'); return }
     if (cleanPhone && !validPhone(cleanPhone)) { setErr('전화번호 형식으로 입력해 주세요. (예: 01012345678)'); return }
     if (!validEmail(cleanEmail)) { setErr('이메일 형식으로 입력해 주세요.'); return }
 
@@ -205,8 +205,8 @@ export function CodeIssuer() {
               onChange={e => edit(setEmail)(e.target.value)} className={inputCls} />
           </div>
         </div>
-        {/* 이메일 필수 안내(사용자 확정 2026-09-22, 담당자 회신 아님) — 결과지 링크가 teacher_email로만 간다. */}
-        <p className="mt-1.5 text-[12px] text-ink-mute">담임 이메일은 결과지 링크를 받을 주소라 필수예요. 전화번호는 몰라도 괜찮아요. 하이픈(-)은 저장할 때 자동으로 빠져요.</p>
+        {/* 이메일 필수 안내(사용자 확정 2026-09-22, 담당자 회신 아님) — 선생님 페이지 아이디가 teacher_email이다(migration 013). */}
+        <p className="mt-1.5 text-[12px] text-ink-mute">담임 이메일은 선생님 페이지 아이디라 필수예요. 전화번호는 몰라도 괜찮아요. 하이픈(-)은 저장할 때 자동으로 빠져요.</p>
         {err && <p role="alert" className="mt-3 text-sm text-rec-deep">{err}</p>}
         <button type="button" onClick={() => void issue()} disabled={busy}
           className="mt-4 rounded-lg bg-blue px-5 py-2.5 text-sm font-bold text-white transition disabled:opacity-40">
@@ -245,7 +245,7 @@ export function CodeIssuer() {
           <table className="min-w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-ink-mute">
-                {['코드', '학교', '학년/반', '담임', '연락처', '발급일', '검사 수', ''].map(h => (
+                {['코드', '학교', '학년/반', '선생님', '연락처', '발급일', '검사 수', ''].map(h => (
                   <th key={h} scope="col" className="whitespace-nowrap px-3 py-3 font-medium">{h}</th>
                 ))}
               </tr>
@@ -262,7 +262,8 @@ export function CodeIssuer() {
                     {gradeClassLabel(c.grade, c.class_no)}
                     <span className="ml-1.5 text-[11px] tabular-nums text-ink-mute" title="신청 순번 — 아동 코드의 앞자리">{applySeqLabel(c.apply_seq)}</span>
                   </td>
-                  <td className="whitespace-nowrap px-3">{c.teacher_name}</td>
+                  {/* 기초학습 담당이 신청한 반은 역할을 붙인다 — 「담임」 칸에 담임이 아닌 선생님 이름이 있으면 틀린 말이다(3.23) */}
+                  <td className="whitespace-nowrap px-3">{c.teacher_name}{c.applicant_role === 'basic' && <span className="ml-1 text-[11px] text-ink-mute">기초학습 담당</span>}</td>
                   <td className="px-3 py-2 text-ink-soft">
                     {editId === c.id ? (
                       <span className="flex flex-wrap items-center gap-1.5">

@@ -30,6 +30,10 @@ export interface RosterCells {
   name: string
   gender: string
   birth: string             // YYYY-MM-DD(읽혔을 때) — 화면의 date 입력이 그대로 쓴다
+  /** 학년·반 — 파일에 그 열이 있을 때만(`1`·`2`처럼 숫자로 읽히면 숫자, 아니면 원문). 기초학습 담당이 여러 반을 한 파일로 올릴 때
+   *  반별로 나누는 데 쓴다(components/apply/BatchRoster). 담임 신청은 읽어도 쓰지 않는다 */
+  grade?: string
+  classNo?: string
 }
 
 export interface ParsedRoster {
@@ -53,6 +57,8 @@ const HEADERS: Record<keyof typeof COL_LABEL, string[]> = {
   gender: ['성별'],
   birthYmd: ['생년월일', '생일'],
 }
+/** 학년·반 열 — 기초학습 담당 신청(여러 반 한 파일, 체크리스트 3.18)이 반별로 나누는 데 쓴다. 나이스 명렬표의 「반」도 여기 걸린다 */
+const CLASS_HEADERS = { grade: ['학년'], classNo: ['반'] } as const
 const BANNED = ['주민등록번호', '주민번호', '외국인등록번호']
 // 대시가 있으면 애매하지 않다 — 그대로 주민번호로 본다.
 const RRN_DASHED = /\d{6}\s*[-–]\s*\d{7}/
@@ -95,8 +101,20 @@ const toNo = (v: string): number | null => {
   return n >= 1 && n <= 99 ? n : null
 }
 
-type Field = keyof typeof COL_LABEL
+type Field = keyof typeof COL_LABEL | keyof typeof CLASS_HEADERS
 type Cols = Partial<Record<Field, number>>
+const ALL_HEADERS: Record<Field, readonly string[]> = { ...HEADERS, ...CLASS_HEADERS }
+
+/** 학년 칸 — `1`·`1학년` → `1`(1~6). 아니면 null(원문을 남긴다) */
+const toGrade = (v: string): string | null => {
+  const m = /^([1-6])\s*(학년)?$/.exec(v.trim().replace(/\.0+$/, ''))
+  return m ? m[1] : null
+}
+/** 반 칸 — `2`·`02`·`2반` → `2`(0~99, 0은 단일학급). 아니면 null */
+const toClassNo = (v: string): string | null => {
+  const m = /^(\d{1,2})\s*(반)?$/.exec(v.trim().replace(/\.0+$/, ''))
+  return m ? String(Number(m[1])) : null
+}
 
 /**
  * 머리글 줄 하나를 **묶음**(아이 한 명을 이루는 번호·이름·성별·생년월일 열)으로 나눈다. 2단·3단 명렬표는 한 줄에
@@ -110,7 +128,7 @@ function headerGroups(cells: string[]): Cols[] {
   const groups: Cols[] = []
   let cur: Cols = {}
   cells.forEach((c, i) => {
-    const field = (Object.keys(HEADERS) as Field[]).find(f => HEADERS[f].includes(c))
+    const field = (Object.keys(ALL_HEADERS) as Field[]).find(f => ALL_HEADERS[f].includes(c))
     if (!field) return
     if (cur[field] !== undefined) {
       if (cur.childNo === undefined || cur.name === undefined) return
@@ -157,7 +175,7 @@ export function parseRosterGrid(grid: string[][]): ParsedRoster | { error: strin
     // 이 칸만 빈 값으로 취급한다.
     // **RosterCells의 네 칸은 전부 이 함수를 지나서만 만들어진다** — 원문을 화면에 되돌려
     // 주게 된 뒤에도 주민번호가 셀에 실릴 경로가 생기지 않는 것은 그래서다.
-    const pick = (f: keyof typeof COL_LABEL): string => {
+    const pick = (f: Field): string => {
       const i = col[f]
       if (i === undefined || bannedCols.has(i)) return ''
       const v = (line[i] ?? '').trim()
@@ -182,6 +200,8 @@ export function parseRosterGrid(grid: string[][]): ParsedRoster | { error: strin
       name: rawName.replace(/\s+/g, ' '),
       gender: toGender(rawGender) ?? rawGender,
       birth: normBirth(rawBirth) ?? rawBirth,
+      ...(col.grade !== undefined ? { grade: toGrade(pick('grade')) ?? pick('grade') } : {}),
+      ...(col.classNo !== undefined ? { classNo: toClassNo(pick('classNo')) ?? pick('classNo') } : {}),
     })
   }
   return { rows, rrnSeen, missingCols }

@@ -163,14 +163,28 @@ export function termLabel(t: Term | string, { short = false } = {}): string {
  * 승인 안내의 「결과지 받는 방법」 — 3채널(approvedMail HTML · approvalNoticeText 평문 · 관리자
  * [안내 문구 복사])이 **이 배열 하나**를 쓴다. 한쪽에만 문구가 살아나면 채널에 따라 안내가 갈리므로
  * `tests/mail.test.ts`가 두 채널 모두 담는지 대조한다. 사용자 확정 2026-09-22.
- * 받는 주소는 「이 메일 주소」라고 부르지 않는다 — 평문은 카톡·문자로도 가서 가리킬 메일이 없다. 링크는 학급에
- * 등록된 담임 이메일(`class_codes.teacher_email`)로만 가므로 그것을 그대로 말한다(2026-10-12 점검).
+ * 결과지와 명단 관리는 선생님 페이지에서 한다(체크리스트 3.20 — 종전에는 시작 화면 [결과지 받기]가 메일로 링크를 보냈다).
  */
 export const RESULTS_GUIDE_LINES = [
-  '검사가 끝나고 채점이 완료되면, 검사 주소에서 학급 코드를 입력한 뒤 [결과지 받기]를 누르시기 바랍니다.',
-  '결과지 링크는 담당자에게 등록된 선생님 이메일로 옵니다.',
-  // 사용자 확정(2026-11-05) — 담당자 회신 아님. 명단 빼기가 결과지 화면에 있다는 것을 [결과지 받기]라는 버튼 이름만으로는 떠올리기 어렵다
-  '전학 간 학생은 메일로 받은 결과지 링크에서 「명단에서 빼기」로 명단에서 뺄 수 있습니다(검사 기록은 남습니다).',
+  '채점이 끝나면 선생님 페이지의 [결과지 받기]로 결과지를 받으실 수 있습니다.',
+  // 사용자 확정(2026-11-05) — 담당자 회신 아님. 전학 간 학생 빼기와 학생 추가(담당자 요청 2026-11-29)는 선생님 페이지의 학생 표에 있다
+  '전학 간 학생은 선생님 페이지의 「명단에서 빼기」로 뺄 수 있고(검사 기록은 남습니다), 새로 온 학생은 [학생 추가]로 넣을 수 있습니다.',
+] as const
+
+/** 승인 안내의 「선생님 페이지」 절(체크리스트 3.20·3.21) — 두 채널이 같은 말을 쓴다. 아이디는 신청한 이메일이고, 비밀번호는
+ *  메일의 [비밀번호 정하기] 링크나 로그인 화면에서 정한다. **평문·복사 문구에는 비밀번호 링크를 넣지 않는다** — 카톡·문자로 퍼진다. */
+export function teacherPageLines(teacherUrl: string): string[] {
+  return [
+    `선생님 페이지(${teacherUrl})에서 기록지 인쇄, 검사 실시, 스캔본 올리기, 결과지 받기를 하실 수 있습니다.`,
+    '아이디는 신청하신 이메일입니다. 처음이시면 로그인 화면의 「처음 오셨거나 비밀번호를 잊으셨나요?」를 눌러 비밀번호를 정해 주시기 바랍니다.',
+  ]
+}
+
+/** 승인 안내의 「시작하는 방법」 — 두 채널이 같은 말을 쓴다 */
+export const START_GUIDE_LINES = [
+  '선생님 페이지에서 [검사 실시]를 누르거나, 검사 주소로 들어가 학급 코드를 입력합니다.',
+  '등록하신 학생 명단이 나옵니다. 검사할 학생을 골라 주시기 바랍니다.',
+  '이름·생년월일을 확인하고 검사를 시작합니다.',
 ] as const
 
 /** 승인 안내의 쓰기 기록지 절 제목 — 두 채널(메일·평문)이 같은 말을 쓴다. 쓰기는 늘 스캔본이라(2026-11 말 스캔본 통일)
@@ -188,16 +202,16 @@ export const SCAN_GUIDE_TITLE = '쓰기 기록지와 스캔본'
  * 「-다」체로 맞췄다(lib/mail.ts 「문구」 절 — 담당자 확정).
  * 「낱말」·「문장」은 학년이 아니라 **양식의 쓰기 과제**(`WritingNotice.kind`)로 고른다 — 학년과 과제가 늘 같지 않다(3~6학년은
  * 2학년 양식의 문장 쓰기, 종전에는 1학년 양식의 낱말 쓰기). 학년으로 고르던 때는 3학년 학급에 「불러 줄 문장」과 낱말 10개가 함께 실렸다.
- * 버튼 이름은 시작 화면 글자 그대로다 — 2026-10-22 시작 화면이 블록으로 바뀌며 [쓰기 기록지 인쇄]·[쓰기 스캔본 올리기]가 됐고
- * (담당자 요청), 스캔본은 [쓰기 스캔본 올리기]가 담임 메일로 보내는 링크에서 올린다(담당자 확정 같은 날 — 사용자의 「이메일에 링크를
- * 첨부하는 방식으로 할게」에 담당자 「알겠어!!」. 종전 「결과지 화면에서」).
+ * 버튼 이름은 선생님 페이지 「검사 진행」의 글자 그대로다([기록지 인쇄]·[스캔본 올리기], 체크리스트 3.20). 종전(2026-10-22~11-29)에는
+ * 시작 화면의 [쓰기 기록지 인쇄]·[쓰기 스캔본 올리기]였고 스캔본은 담임 메일 링크에서 올렸다.
  */
-export function scanGuideLines(kind: WritingNotice['kind']): string[] {
-  const what = kind === 'word' ? '낱말' : '문장'
+export function scanGuideLines(kinds: WritingNotice['kind'][]): string[] {
+  // 반이 여럿이면(기초학습 담당) 낱말 쓰기(1학년)와 문장 쓰기(2학년 이상)가 함께 있을 수 있다
+  const what = new Set(kinds).size > 1 ? '낱말이나 문장' : kinds[0] === 'word' ? '낱말' : '문장'
   return [
-    '검사 주소에서 학급 코드를 입력한 뒤 [쓰기 기록지 인쇄]로 학생별 기록지를 뽑아 주시기 바랍니다.',
+    '선생님 페이지의 [기록지 인쇄]로 학생별 쓰기 기록지를 뽑아 주시기 바랍니다.',
     `검사의 쓰기 단계에서 불러 줄 ${what}이 기록지 칸 번호와 함께 화면에 나옵니다. 화면을 보고 불러 주시기 바랍니다.`,
-    '반 전체 검사가 끝나면 검사 주소에서 [쓰기 스캔본 올리기]를 누르고, 메일로 받은 링크에서 기록지를 스캔한 파일을 올려 주시기 바랍니다. 담당자가 스캔본을 보고 채점합니다.',
+    '반 전체 검사가 끝나면 선생님 페이지의 [스캔본 올리기]로 기록지를 스캔한 파일을 올려 주시기 바랍니다. 담당자가 스캔본을 보고 채점합니다.',
   ]
 }
 
@@ -206,8 +220,27 @@ export interface WritingNotice { semester: 1 | 2; kind: 'word' | 'sentence'; ite
 
 /** 받아쓰기 문항 목록 앞의 한 줄 — 두 채널이 같은 말을 쓴다. 학기를 적는 이유: 문항은 학기마다 다르다(승인한 날의 학기 양식).
  *  조사는 받침에 맞춘다 — 「낱말로」·「문장으로」(「문장로」로 나가던 것, 2026-10-22 출시 전 점검) */
-export function writingNoticeLead(w: Pick<WritingNotice, 'semester' | 'kind'>): string {
-  return `받아쓰기는 아래 ${w.kind === 'word' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(${w.semester}학기 검사지 · 기록지 칸 번호 순서).`
+export function writingNoticeLead(w: Pick<WritingNotice, 'semester' | 'kind'>, { withGrade = false } = {}): string {
+  // 반이 여럿(기초학습 담당)이고 쓰기 과제가 둘이면 어느 반의 문항인지 앞에 적는다 — 낱말 쓰기는 1학년, 문장 쓰기는 2학년 이상(3학년 이상은 2학년 양식)
+  const who = withGrade ? (w.kind === 'word' ? '1학년 반의 ' : '2학년 이상 반의 ') : ''
+  return `${who}받아쓰기는 아래 ${w.kind === 'word' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(${w.semester}학기 검사지 · 기록지 칸 번호 순서).`
+}
+
+/** 승인 안내 한 통에 담는 것(메일·평문 공용) — 담임은 반 하나, 기초학습 담당은 한 신청서의 반 여럿(체크리스트 3.20) */
+export interface ApprovalNotice {
+  teacherName: string; schoolName: string
+  /** 승인한 반 — 학년·반 순 */
+  classes: { grade: number; classNo: number; code: string }[]
+  /** 검사 주소(앱 주소). 선생님 페이지는 `${surveyUrl}/teacher` */
+  surveyUrl: string
+  /** 받아쓰기 문항 — 반들의 쓰기 과제(낱말·문장)마다 하나, 낱말 먼저 */
+  writings: WritingNotice[]
+}
+
+/** 안내 문장 속 학급 — 반 하나는 `classPhrase`(「예시초 1-2 학급」), 여럿은 「예시초 1-2, 1-3, 2-1 학급」 */
+export function classesPhrase(schoolName: string, classes: { grade: number; classNo: number }[]): string {
+  if (classes.length === 1) return classPhrase(schoolName, classes[0].grade, classes[0].classNo)
+  return `${schoolName} ${classes.map(c => gradeClassLabel(c.grade, c.classNo)).join(', ')} 학급`
 }
 
 /**
@@ -223,25 +256,27 @@ export function writingNoticeLead(w: Pick<WritingNotice, 'semester' | 'kind'>): 
  * (두 채널이 갈리면 안 된다). 그 내용은 신청 화면에서 교사가 이미 읽고 체크한 것이다.
  * 사용자 확정 2026-08-22. 연구윤리 검토본이 오면 mail.ts와 함께 교체.
  */
-export function approvalNoticeText(v: {
-  teacherName: string; schoolName: string; grade: number; classNo: number
-  code: string; surveyUrl: string; writing: WritingNotice
-}): string {
+export function approvalNoticeText(v: ApprovalNotice): string {
+  const many = v.writings.length > 1
   return [
     `${v.teacherName} 선생님, 안녕하십니까.`,
-    `${classPhrase(v.schoolName, v.grade, v.classNo)}의 읽기 선별검사 신청을 확인했습니다.`,
+    `${classesPhrase(v.schoolName, v.classes)}의 읽기 선별검사 신청을 확인했습니다.`,
     '',
-    `학급 코드: ${v.code}`,
+    ...(v.classes.length === 1
+      ? [`학급 코드: ${v.classes[0].code}`]
+      : ['학급 코드', ...v.classes.map(c => `- ${gradeClassLabel(c.grade, c.classNo)}: ${c.code}`)]),
     `검사 주소: ${v.surveyUrl}`,
     '',
-    '검사 주소로 들어가 학급 코드를 입력하시면 등록하신 학생 명단이 나옵니다.',
-    '검사할 학생을 고르고 이름·생년월일을 확인한 뒤 시작하시기 바랍니다.',
+    '선생님 페이지',
+    ...teacherPageLines(`${v.surveyUrl}/teacher`).map(l => `- ${l}`),
+    '',
+    '시작하는 방법',
+    ...START_GUIDE_LINES.map(l => `- ${l}`),
     '',
     SCAN_GUIDE_TITLE,
-    ...scanGuideLines(v.writing.kind).map(l => `- ${l}`),
-    '',
-    writingNoticeLead(v.writing),
-    ...v.writing.items.map((t, i) => `${i + 1}. ${t}`),
+    // 쓰기 과제가 둘이면(1학년 반과 2학년 이상 반) 진행 순서는 한 번, 문항은 과제마다
+    ...scanGuideLines(v.writings.map(w => w.kind)).map(l => `- ${l}`),
+    ...v.writings.flatMap(w => ['', writingNoticeLead(w, { withGrade: many }), ...w.items.map((t, i) => `${i + 1}. ${t}`)]),
     '',
     '결과지 받는 방법',
     ...RESULTS_GUIDE_LINES.map(l => `- ${l}`),

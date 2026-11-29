@@ -54,14 +54,19 @@ export function newLinkToken(): string {
 
 export const linkTokenHash = (token: string) => sha256Hex(token)
 
-/** 링크를 만들어 DB에 넣고 메일로 보낸다. 받는 주소는 호출부가 학급에 등록된 이메일인지 확인한 뒤 넘긴다 */
-export async function sendTeacherLink(email: string, purpose: 'setup' | 'reset', origin: string): Promise<MailResult> {
+/** 링크를 만들어 DB에 넣고 주소를 돌려준다 — 승인 메일(처음 정하기)과 「잊으셨나요?」 메일이 쓴다 */
+export async function createTeacherLink(email: string, purpose: 'setup' | 'reset', origin: string): Promise<string> {
   const token = newLinkToken()
   await insertTeacherLink({
     tokenHash: await linkTokenHash(token), email, purpose,
     expiresAt: new Date(Date.now() + LINK_TTL_MS[purpose]).toISOString(),
   })
-  const mail = teacherLinkMail({ url: `${origin}/teacher/password?t=${token}`, purpose })
+  return `${origin}/teacher/password?t=${token}`
+}
+
+/** 링크를 만들어 메일로 보낸다. 받는 주소는 호출부가 학급에 등록된 이메일인지 확인한 뒤 넘긴다 */
+export async function sendTeacherLink(email: string, purpose: 'setup' | 'reset', origin: string): Promise<MailResult> {
+  const mail = teacherLinkMail({ url: await createTeacherLink(email, purpose, origin), purpose })
   return sendMail({ ...mail, to: email })
 }
 

@@ -1,7 +1,7 @@
 // POST /api/apply — 공개 신청 접수.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/lib/db', () => ({ insertApplication: vi.fn() }))
+vi.mock('@/lib/db', () => ({ insertApplication: vi.fn(), deleteClassCode: vi.fn().mockResolvedValue('ok') }))
 vi.mock('@/lib/mail', () => ({
   sendMail: vi.fn(), applyNoticeMail: vi.fn(() => ({ to: '', subject: 's', html: 'h' })),
 }))
@@ -15,7 +15,7 @@ vi.mock('next/server', async orig => ({
 const flushAfter = async () => { for (const fn of deferred.splice(0)) await fn() }
 
 import { POST } from '@/app/api/apply/route'
-import { insertApplication } from '@/lib/db'
+import { deleteClassCode, insertApplication } from '@/lib/db'
 import { sendMail } from '@/lib/mail'
 import { generateClassCode } from '@/lib/class-code'
 
@@ -133,5 +133,38 @@ describe('관리자 알림 합치기 — 신청 폭주가 메일 발송기가 �
     expect(deferred).toHaveLength(1)
     void deferred[0]()
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'admin@t.kr' }))
+  })
+})
+
+describe('기초학습 담당 — 한 신청서로 여러 반(체크리스트 3.17·3.19)', () => {
+  const kid = (n: number) => ({ childNo: n, name: '김서아', gender: '여', birthYmd: '190304' })
+  const BASIC = { ...BODY, grade: undefined, classNo: undefined, roster: undefined, role: 'basic',
+    classes: [{ grade: 1, classNo: 2, roster: [kid(1)] }, { grade: 2, classNo: 1, roster: [kid(3), kid(4)] }] }
+
+  it('반마다 pending 코드를 만들고 같은 묶음 id와 역할을 단다', async () => {
+    vi.mocked(insertApplication).mockResolvedValueOnce({ id: 'cc-1', code: 'AAA111' } as never).mockResolvedValueOnce({ id: 'cc-2', code: 'BBB222' } as never)
+    expect((await post(BASIC, '9.9.9.1')).status).toBe(201)
+    const calls = vi.mocked(insertApplication).mock.calls
+    expect(calls.map(c => [c[0].grade, c[0].classNo, c[1].length])).toEqual([[1, 2, 1], [2, 1, 2]])
+    expect(calls[0][2]?.batch).toMatch(/^[0-9a-f-]{36}$/)
+    expect(calls[1][2]).toEqual(calls[0][2])
+    expect(calls[0][2]?.role).toBe('basic')
+  })
+  it('한 반이라도 실패하면 앞서 넣은 반을 지운다 — 반쪽 신청이 남지 않게', async () => {
+    vi.mocked(insertApplication).mockResolvedValueOnce({ id: 'cc-1', code: 'AAA111' } as never).mockRejectedValueOnce(new Error('db down'))
+    expect((await post(BASIC, '9.9.9.2')).status).toBe(502)
+    expect(deleteClassCode).toHaveBeenCalledWith('cc-1')
+  })
+  it('담임 신청은 한 반만 — 반이 둘이면 400', async () => {
+    expect((await post({ ...BASIC, role: 'homeroom' }, '9.9.9.3')).status).toBe(400)
+    expect(insertApplication).not.toHaveBeenCalled()
+  })
+  it('같은 반이 두 번이면 400', async () => {
+    const dup = { ...BASIC, classes: [BASIC.classes[0], BASIC.classes[0]] }
+    expect((await post(dup, '9.9.9.4')).status).toBe(400)
+  })
+  it('한 반 신청은 묶음 없이 담임으로 — 배포 전에 열어 둔 옛 신청서 바디도 받는다', async () => {
+    expect((await post(BODY, '9.9.9.5')).status).toBe(201)
+    expect(vi.mocked(insertApplication).mock.calls[0][2]).toEqual({ role: 'homeroom', batch: null })
   })
 })

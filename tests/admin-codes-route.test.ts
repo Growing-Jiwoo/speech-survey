@@ -7,13 +7,16 @@ vi.mock('@/lib/db', () => ({
   deleteClassCode: vi.fn().mockResolvedValue('ok'),
   updateClassCodeEmail: vi.fn(),
   approveClassCode: vi.fn(),
+  approveApplication: vi.fn(),
+  ensureTeacherAccount: vi.fn(),
+  insertTeacherLink: vi.fn().mockResolvedValue(undefined),
   listRoster: vi.fn().mockResolvedValue([]),
   listRosterAll: vi.fn().mockResolvedValue([]),
   setRosterRemoved: vi.fn().mockResolvedValue('ok'),
 }))
 vi.mock('@/lib/mail', () => ({
-  approvedMail: vi.fn((v: { teacherName: string; schoolName: string; code: string; surveyUrl: string }) => ({
-    to: '', subject: `승인 — ${v.code}`, html: `<p>${v.teacherName} ${v.schoolName} ${v.code} ${v.surveyUrl}</p>`,
+  approvedMail: vi.fn((v: { teacherName: string; schoolName: string; classes: { code: string }[]; surveyUrl: string }) => ({
+    to: '', subject: `승인 — ${v.classes.map(c => c.code).join(',')}`, html: `<p>${v.teacherName} ${v.schoolName} ${v.classes.map(c => c.code).join(',')} ${v.surveyUrl}</p>`,
   })),
   sendMail: vi.fn(),
 }))
@@ -49,6 +52,8 @@ beforeEach(() => {
   vi.mocked(db.listClassCodes).mockResolvedValue([])
   vi.mocked(db.deleteClassCode).mockResolvedValue('ok')
   vi.mocked(mail.sendMail).mockResolvedValue({ ok: true, id: 'mail-1' })
+  vi.mocked(db.ensureTeacherAccount).mockResolvedValue({ email: 'teacher@example.com', password_hash: null, password_ver: 0 })
+  vi.mocked(db.insertTeacherLink).mockResolvedValue(undefined)
   vi.mocked(db.listRoster).mockResolvedValue([])
   vi.mocked(db.listRosterAll).mockResolvedValue([])
   vi.mocked(db.setRosterRemoved).mockResolvedValue('ok')
@@ -139,7 +144,7 @@ describe('POST /api/admin/codes/[id]/approve', () => {
   const approveReq = () => new Request('http://x', { method: 'POST' })
 
   it('승인 성공 — already:false, mailed:true, 교사 메일로 발송, 코드가 실린다', async () => {
-    vi.mocked(db.approveClassCode).mockResolvedValue({ row: PENDING_ROW, already: false })
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW], already: false })
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     const json = await res.json()
     expect(res.status).toBe(200)
@@ -149,8 +154,8 @@ describe('POST /api/admin/codes/[id]/approve', () => {
     expect(vi.mocked(mail.approvedMail).mock.calls[0][0].surveyUrl).toBe('http://x')
     expect(mail.sendMail).toHaveBeenCalledTimes(1)
     // 받아쓰기 문항(담당자 요청 2026-10-20) — 메일 인자와 응답(→ [안내 문구 복사])이 같은 값이고, 그 학년 양식의 쓰기 문항이다
-    const w = vi.mocked(mail.approvedMail).mock.calls[0][0].writing
-    expect(json.writing).toEqual(w)
+    const w = vi.mocked(mail.approvedMail).mock.calls[0][0].writings[0]
+    expect(json.writings).toEqual([w])
     expect(w.items).toEqual(writingPrompts(formFor(PENDING_ROW.grade, w.semester)))
     expect(w.kind).toBe(formFor(PENDING_ROW.grade, w.semester).writing.kind)   // 안내의 「낱말」·「문장」은 이 값으로 고른다
     const call = vi.mocked(mail.sendMail).mock.calls[0][0]
@@ -158,8 +163,36 @@ describe('POST /api/admin/codes/[id]/approve', () => {
     expect(call.html).toMatch(ROW.code)
   })
 
+  it('비밀번호를 아직 정하지 않은 선생님이면 메일에만 [비밀번호 정하기] 링크(7일) — 응답에는 없다(복사 문구로 퍼지지 않게)', async () => {
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW], already: false })
+    vi.mocked(db.ensureTeacherAccount).mockResolvedValue({ email: 'teacher@example.com', password_hash: null, password_ver: 0 })
+    const json = await (await APPROVE(approveReq(), delParams(ROW.id))).json()
+    const url = vi.mocked(mail.approvedMail).mock.calls[0][0].passwordUrl
+    expect(url).toMatch(/^http:\/\/x\/teacher\/password\?t=[A-Za-z0-9_-]{43}$/)
+    expect(vi.mocked(db.insertTeacherLink).mock.calls[0][0]).toMatchObject({ email: 'teacher@example.com', purpose: 'setup' })
+    expect(JSON.stringify(json)).not.toContain('/teacher/password')
+  })
+
+  it('이미 비밀번호를 정한 선생님이면 링크를 만들지 않는다 — 같은 비밀번호로 들어오면 새 반이 보인다', async () => {
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW], already: false })
+    vi.mocked(db.ensureTeacherAccount).mockResolvedValue({ email: 'teacher@example.com', password_hash: 'h', password_ver: 1 })
+    await APPROVE(approveReq(), delParams(ROW.id))
+    expect(vi.mocked(mail.approvedMail).mock.calls[0][0].passwordUrl).toBeUndefined()
+    expect(db.insertTeacherLink).not.toHaveBeenCalled()
+  })
+
+  it('묶음(기초학습 담당 여러 반)은 메일 한 통에 반별 코드와 쓰기 과제별 문항을 싣는다', async () => {
+    const r2 = { ...PENDING_ROW, id: '22222222-2222-2222-2222-222222222222', code: 'ZZZ999', grade: 2, class_no: 1 }
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW, r2], already: false })
+    vi.mocked(db.ensureTeacherAccount).mockResolvedValue({ email: 'teacher@example.com', password_hash: 'h', password_ver: 1 })
+    const json = await (await APPROVE(approveReq(), delParams(ROW.id))).json()
+    expect(mail.sendMail).toHaveBeenCalledTimes(1)
+    expect(json.classes.map((c: { code: string }) => c.code)).toEqual([ROW.code, 'ZZZ999'])
+    expect(json.writings.map((w: { kind: string }) => w.kind)).toEqual(['word', 'sentence'])
+  })
+
   it('[REGRESSION] 메일 실패에도 승인은 유지 — 200, mailed:false', async () => {
-    vi.mocked(db.approveClassCode).mockResolvedValue({ row: PENDING_ROW, already: false })
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW], already: false })
     vi.mocked(mail.sendMail).mockResolvedValue({ ok: false, error: 'quota exceeded' })
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     const json = await res.json()
@@ -168,20 +201,20 @@ describe('POST /api/admin/codes/[id]/approve', () => {
   })
 
   it('[REGRESSION] 이미 active인 코드 — already:true, 메일은 재시도하지 않는다', async () => {
-    vi.mocked(db.approveClassCode).mockResolvedValue({ row: { ...PENDING_ROW, status: 'active' }, already: true })
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [{ ...PENDING_ROW, status: 'active' }], already: true })
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     const json = await res.json()
     expect(res.status).toBe(200)
     expect(json).toMatchObject({ ok: true, already: true, mailed: false, code: ROW.code })
     // 메일을 보내지 않는 경로에서도 surveyUrl은 실려야 한다 — 여기서만 [안내 문구 복사]가 유일한 전달 경로다.
     expect(json.surveyUrl).toBe('http://x')
-    expect(json.writing.items.length).toBeGreaterThan(0)   // 메일이 안 가는 경로라 복사 문구가 문항을 전하는 유일한 길이다
+    expect(json.writings[0].items.length).toBeGreaterThan(0)   // 메일이 안 가는 경로라 복사 문구가 문항을 전하는 유일한 길이다
     expect(mail.sendMail).not.toHaveBeenCalled()
   })
 
   it('teacher_email이 없는 학급은 mailed:false, 발송 시도 자체가 없다', async () => {
-    vi.mocked(db.approveClassCode).mockResolvedValue({
-      row: { ...PENDING_ROW, teacher_email: null, teacher_phone: '01012345678' }, already: false,
+    vi.mocked(db.approveApplication).mockResolvedValue({
+      rows: [{ ...PENDING_ROW, teacher_email: null, teacher_phone: '01012345678' }], already: false,
     })
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     const json = await res.json()
@@ -192,7 +225,7 @@ describe('POST /api/admin/codes/[id]/approve', () => {
 
   it('APP_URL이 설정돼 있으면 그 값이 surveyUrl·메일 모두의 origin이다(Host 헤더보다 우선)', async () => {
     vi.stubEnv('APP_URL', 'https://real.example.kr')
-    vi.mocked(db.approveClassCode).mockResolvedValue({ row: PENDING_ROW, already: false })
+    vi.mocked(db.approveApplication).mockResolvedValue({ rows: [PENDING_ROW], already: false })
     const json = await (await APPROVE(approveReq(), delParams(ROW.id))).json()
     expect(json.surveyUrl).toBe('https://real.example.kr')
     expect(vi.mocked(mail.approvedMail).mock.calls[0][0].surveyUrl).toBe('https://real.example.kr')
@@ -200,7 +233,7 @@ describe('POST /api/admin/codes/[id]/approve', () => {
   })
 
   it('없는 id → 404', async () => {
-    vi.mocked(db.approveClassCode).mockResolvedValue(null)
+    vi.mocked(db.approveApplication).mockResolvedValue(null)
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     expect(res.status).toBe(404)
   })
@@ -208,11 +241,11 @@ describe('POST /api/admin/codes/[id]/approve', () => {
   it('잘못된 UUID → 400, db 미호출', async () => {
     const res = await APPROVE(approveReq(), delParams('nope'))
     expect(res.status).toBe(400)
-    expect(db.approveClassCode).not.toHaveBeenCalled()
+    expect(db.approveApplication).not.toHaveBeenCalled()
   })
 
   it('db 오류 502 + 내부 문구·코드 비노출', async () => {
-    vi.mocked(db.approveClassCode).mockRejectedValue(new Error(`승인이 반영되지 않았습니다(코드 ${ROW.code}) — 다시 시도해 주세요.`))
+    vi.mocked(db.approveApplication).mockRejectedValue(new Error(`승인이 반영되지 않았습니다(코드 ${ROW.code}) — 다시 시도해 주세요.`))
     const res = await APPROVE(approveReq(), delParams(ROW.id))
     const json = await res.json()
     expect(res.status).toBe(502)

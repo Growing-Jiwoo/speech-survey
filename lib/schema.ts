@@ -180,18 +180,37 @@ export const rosterChildSchema = z.object({
 })
 export type RosterChildInput = z.infer<typeof rosterChildSchema>
 
-/** POST /api/apply 바디 — 교사 신청. 직접 발급과 달리 **이메일이 필수**다:
- *  승인 메일이 유일한 코드 전달 경로라서다(신청 완료 화면은 코드를 보여주지 않는다 — 스펙). */
-export const applySchema = classCodeFields.extend({
-  // 신청 학년은 lib/format `APPLY_GRADES` 하나로 정한다(지금 1~6학년 — 담당자 확정 2026-11-29). 화면 선택지만 줄이면 공개 라우트로 들어온다.
+/** 신청서의 반 하나 — 학년·반·명단. 신청 학년은 lib/format `APPLY_GRADES` 하나로 정한다(지금 1~6학년 — 담당자 확정 2026-11-29).
+ *  화면 선택지만 줄이면 공개 라우트로 들어온다. */
+const applyClassSchema = z.object({
   grade: gradeSchema.refine(g => APPLY_GRADES.includes(g), '신청할 수 없는 학년이에요.'),
-  teacherEmail: requiredEmail,
+  classNo: classNoSchema,
   // .max(99)는 child_no 범위(1~99)+중복 검사로 보면 도달 불가능해 보이지만, zod는 array().max()를
   // refine보다 먼저 평가한다 — 수천 행짜리 잘못된 파일이 Set 중복 검사를 돌기 전에 여기서 바로 끊긴다.
   roster: z.array(rosterChildSchema).min(1, '학생을 한 명 이상 등록해 주세요.').max(99)
     .refine(r => new Set(r.map(c => c.childNo)).size === r.length,
       '같은 번호가 두 번 있어요.'),
 })
+
+/** 한 신청서의 반 수 상한 — 기초학습 담당이 한 학교의 여러 학년 반을 맡아도 넉넉하게. 공개 라우트라 상한을 둔다 */
+export const APPLY_MAX_CLASSES = 30
+
+/** POST /api/apply 바디 — 교사 신청. 직접 발급과 달리 **이메일이 필수**다:
+ *  승인 메일이 유일한 코드 전달 경로라서다(신청 완료 화면은 코드를 보여주지 않는다 — 스펙).
+ *  신청하는 선생님의 역할(`role`)과 반 목록(`classes`)을 받는다(체크리스트 3.17 — 담당자 요청 2026-11-29 「기초학습 담당 선생님은
+ *  여러 반을 한 번에」). 담임은 한 반, 기초학습 담당은 여러 반. 배포 전에 열어 둔 옛 신청서(한 반짜리 `grade`·`classNo`·`roster`)도
+ *  담임 한 반으로 받는다. */
+export const applySchema = z.preprocess(
+  b => (b && typeof b === 'object' && !('classes' in b) && 'roster' in b)
+    ? { ...b, classes: [{ grade: (b as { grade?: unknown }).grade, classNo: (b as { classNo?: unknown }).classNo, roster: (b as { roster?: unknown }).roster }] }
+    : b,
+  classCodeFields.omit({ grade: true, classNo: true }).extend({
+    teacherEmail: requiredEmail,
+    role: z.enum(['homeroom', 'basic']).default('homeroom'),
+    classes: z.array(applyClassSchema).min(1, '반을 하나 이상 등록해 주세요.').max(APPLY_MAX_CLASSES)
+      .refine(cs => new Set(cs.map(c => `${c.grade}-${c.classNo}`)).size === cs.length, '같은 반이 두 번 있어요.'),
+  }).refine(d => d.role === 'basic' || d.classes.length === 1, '담임 신청은 한 반만 할 수 있어요.'),
+)
 export type ApplyInput = z.infer<typeof applySchema>
 
 /** POST /api/sessions/verify-code 바디. childNo가 없으면 시작 화면이 드롭다운용 명단을

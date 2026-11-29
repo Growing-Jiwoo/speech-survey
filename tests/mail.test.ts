@@ -2,11 +2,15 @@
 // 특히 MAIL_TO_OVERRIDE는 "실수로 진짜 교사에게 나가는 것"을 막는 안전장치라 회귀 핀을 둔다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { approvedMail, applyNoticeMail, teacherLinkMail, escapeHtml, sendMail } from '@/lib/mail'
-import { approvalNoticeText } from '@/lib/format'
+import { approvalNoticeText, type ApprovalNotice, type WritingNotice } from '@/lib/format'
 import { formFor, writingPrompts } from '@/lib/forms'
 
 // 받아쓰기 문항 — 테스트는 키가 없어 가짜 양식 문항이다(실제 낱말을 테스트에 적지 않는다, tests/README)
 const W = (grade: number) => { const f = formFor(grade, 2); return { semester: 2 as const, kind: f.writing.kind, items: writingPrompts(f) } }
+/** 한 반짜리 값을 승인 안내 모양(ApprovalNotice)으로 — 대부분의 테스트는 담임 한 반이다 */
+type One = { teacherName: string; schoolName: string; grade: number; classNo: number; code: string; surveyUrl: string; writing: WritingNotice }
+const A = (v: One): ApprovalNotice => ({ teacherName: v.teacherName, schoolName: v.schoolName,
+  classes: [{ grade: v.grade, classNo: v.classNo, code: v.code }], surveyUrl: v.surveyUrl, writings: [v.writing] })
 
 const okResponse = (id = 'msg_1') =>
   new Response(JSON.stringify({ id }), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -101,7 +105,7 @@ describe('MAIL_REPLY_TO — 답장 받을 곳', () => {
 
 describe('문구', () => {
   it('승인 메일에 학급 코드가 제목과 본문 모두에 들어간다', () => {
-    const m = approvedMail({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) })
+    const m = approvedMail(A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }))
     expect(m.subject).toContain('K7M2P9')
     expect(m.html).toContain('K7M2P9')
   })
@@ -114,7 +118,7 @@ describe('문구', () => {
   })
 
   it('[REGRESSION] 학교명·교사명은 이스케이프한다 — 그대로 본문에 들어가는 값이다', () => {
-    const m = approvedMail({ teacherName: '<script>x</script>', schoolName: '예시초', grade: 1, classNo: 3, code: 'ABC123', surveyUrl: 'https://x.test', writing: W(1) })
+    const m = approvedMail(A({ teacherName: '<script>x</script>', schoolName: '예시초', grade: 1, classNo: 3, code: 'ABC123', surveyUrl: 'https://x.test', writing: W(1) }))
     expect(m.html).not.toContain('<script>')
     expect(m.html).toContain('&lt;script&gt;')
   })
@@ -134,17 +138,17 @@ describe('문구', () => {
   })
 
   it('[REGRESSION] 받아쓰기 문항도 이스케이프한다 — 양식 데이터가 메일 HTML에 그대로 들어간다', () => {
-    const m = approvedMail({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'ABC123', surveyUrl: 'https://x.test',
-      writing: { semester: 2, kind: 'word', items: ['<b>x</b>'] } })
+    const m = approvedMail(A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'ABC123', surveyUrl: 'https://x.test',
+      writing: { semester: 2, kind: 'word', items: ['<b>x</b>'] } }))
     expect(m.html).toContain('&lt;b&gt;x&lt;/b&gt;')
     expect(m.html).not.toContain('<b>x</b>')
   })
 
   it('[REGRESSION] surveyUrl도 같은 이유로 이스케이프한다 — 교사에게 나가는 메일이다', () => {
-    const m = approvedMail({
+    const m = approvedMail(A({
       teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'ABC123',
       surveyUrl: 'https://evil.test/"><script>x</script>', writing: W(1),
-    })
+    }))
     expect(m.html).not.toContain('"><script>')
   })
 })
@@ -155,8 +159,8 @@ describe('문구', () => {
 describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => {
   it('두 채널이 같은 정보를 담는다 — 교사명·학교·학급·코드·검사 주소', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
-    const html = approvedMail(v).html
-    const text = approvalNoticeText(v)
+    const html = approvedMail(A(v)).html
+    const text = approvalNoticeText(A(v))
     for (const s of [v.teacherName, v.schoolName, '1-3', v.code, v.surveyUrl, '결과지 받기']) {
       expect(html).toContain(s)
       expect(text).toContain(s)
@@ -168,7 +172,7 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
   // 2026-08-22). 한쪽에만 되살아나면 채널에 따라 안내가 갈리므로 **둘 다 없음**을 핀한다.
   it('[REGRESSION] 두 채널 모두 검사 안내를 중복해 담지 않는다', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
-    for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
       expect(out).not.toContain('15~20분')
       expect(out).not.toContain('헤드셋')
     }
@@ -179,7 +183,7 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
   it('두 채널 모두 「-다」체다 — 「-요」로 끝나는 안내 문장이 없다', () => {
     for (const grade of [1, 2]) {
       const v = { teacherName: '김담임', schoolName: '예시초', grade, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: { semester: 2 as const, kind: grade === 1 ? 'word' as const : 'sentence' as const, items: [] } }
-      for (const out of [approvedMail(v).html.replace(/<[^>]+>/g, ' '), approvalNoticeText(v)]) {
+      for (const out of [approvedMail(A(v)).html.replace(/<[^>]+>/g, ' '), approvalNoticeText(A(v))]) {
         expect(out).not.toMatch(/요[.(\s]|요$/m)
         expect(out).not.toContain('세요')
       }
@@ -188,29 +192,31 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
 
   it('[REGRESSION] 반이 0인 단일학급도 두 채널이 같게 표기한다 — 「단일학급 학급」으로 겹치지 않는다(2026-10-22)', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 2, classNo: 0, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(2) }
-    for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
       expect(out).toContain('예시초 2학년 단일학급의 읽기 선별검사 신청을 확인했습니다.')
       expect(out).not.toContain('단일학급 학급')
     }
-    expect(approvalNoticeText({ ...v, classNo: 3 })).toContain('예시초 2-3 학급의 읽기 선별검사 신청을 확인했습니다.')
+    expect(approvalNoticeText(A({ ...v, classNo: 3 }))).toContain('예시초 2-3 학급의 읽기 선별검사 신청을 확인했습니다.')
   })
 
   it('[REGRESSION] 낱말·문장은 학년이 아니라 양식의 쓰기 과제로 고른다 — 3학년은 2학년 양식(문장 쓰기)이다', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 3, classNo: 1, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(3) }
     expect(v.writing.kind).toBe('sentence')
-    for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
       expect(out).toContain('받아쓰기는 아래 문장으로 진행해')
       expect(out).toContain('불러 줄 문장')
       expect(out).not.toContain('불러 줄 낱말')
     }
   })
 
-  it('두 채널 모두 「결과지 받는 방법」을 담는다 — 검사 주소에서 코드 입력 후 [결과지 받기], 등록된 이메일로 링크', () => {
+  it('두 채널 모두 「결과지 받는 방법」과 「선생님 페이지」를 담는다 — 선생님 페이지의 [결과지 받기], 아이디는 신청한 이메일', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
-    for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
       expect(out).toContain('결과지 받는 방법')
-      expect(out).toContain('[결과지 받기]')
-      expect(out).toContain('등록된 선생님 이메일로')
+      expect(out).toContain('선생님 페이지의 [결과지 받기]')
+      expect(out).toContain('선생님 페이지(https://x.test/teacher)')
+      expect(out).toContain('아이디는 신청하신 이메일입니다')
+      expect(out).toContain('[학생 추가]')
     }
   })
 
@@ -220,21 +226,21 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
       const v = { teacherName: '김담임', schoolName: '예시초', grade, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(grade) }
       const items = v.writing.items
       expect(items.length).toBeGreaterThan(0)
-      for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
+      for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
         expect(out).toContain('쓰기 기록지와 스캔본')
         expect(out).not.toContain('스캔본으로 올리기」를 고르면')
-        // 시작 화면의 버튼 이름 그대로(2026-10-22 블록으로 바뀜) — 스캔본은 결과지 화면이 아니라 시작 화면 버튼이 보내는 메일 링크에서 올린다
-        expect(out).toContain('[쓰기 기록지 인쇄]')
+        // 선생님 페이지 「검사 진행」의 버튼 이름 그대로(체크리스트 3.20 — 종전 시작 화면 [쓰기 기록지 인쇄]·[쓰기 스캔본 올리기])
+        expect(out).toContain('선생님 페이지의 [기록지 인쇄]')
         // 조사는 받침에 맞춘다 — 「낱말로」·「문장으로」(「문장로」로 나가던 것, 2026-10-22)
         expect(out).toContain(`받아쓰기는 아래 ${what === '낱말' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(2학기 검사지`)
         expect(out).toContain(`불러 줄 ${what}이 기록지 칸 번호와 함께`)
-        expect(out).toContain('[쓰기 스캔본 올리기]')
+        expect(out).toContain('선생님 페이지의 [스캔본 올리기]')
         expect(out).not.toContain('결과지 화면')
         // 문항이 빠짐없이, 기록지 칸 번호 순서대로
         let at = -1
         for (const t of items) { const i = out.indexOf(t, at + 1); expect(i).toBeGreaterThan(at); at = i }
       }
-      const text = approvalNoticeText(v)
+      const text = approvalNoticeText(A(v))
       items.forEach((t, i) => expect(text).toContain(`${i + 1}. ${t}`))
     }
   })
@@ -242,20 +248,40 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
   // 평문은 카톡·문자로도 간다 — 「이 메일 주소로」는 가리킬 메일이 없다(2026-10-12 점검)
   it('[REGRESSION] 받는 주소를 「이 메일 주소」라고 부르지 않는다 — 평문 채널에는 메일이 없다', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
-    for (const out of [approvedMail(v).html, approvalNoticeText(v)]) expect(out).not.toContain('이 메일 주소로')
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) expect(out).not.toContain('이 메일 주소로')
   })
 })
 
 describe('꼬리말 — 메일마다 받는 주소의 출처가 다르다', () => {
   // 셋 다 「신청하신 주소로」라고 적어, 관리자 알림과 직접 발급 학급의 결과지 메일이 틀린 말을 했다(2026-10-12 점검)
   it('[REGRESSION] 승인 안내만 「신청하신 주소」, 비밀번호 링크는 학급에 등록된 선생님 주소, 신청 알림은 관리자 알림 주소', () => {
-    const approved = approvedMail({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }).html
+    const approved = approvedMail(A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) })).html
     const results = teacherLinkMail({ url: 'https://x.test/teacher/password?t=abc', purpose: 'setup' }).html
     const notice = applyNoticeMail({ schoolName: '예시초', grade: 1, classNo: 2, teacherName: '김담임', childCount: 1, adminUrl: 'https://x.test/admin/codes' }).html
     expect(approved).toContain('이 메일은 신청하신 주소로 발송됐습니다.')
     expect(results).toContain('이 메일은 학급에 등록된 선생님 주소로 발송됐습니다.')
     expect(notice).toContain('이 메일은 관리자 알림 주소로 발송됐습니다.')
     for (const html of [results, notice]) expect(html).not.toContain('신청하신 주소')
+  })
+})
+
+describe('승인 메일의 [비밀번호 정하기]와 여러 반', () => {
+  const one = A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) })
+  it('링크가 있으면 메일에만 버튼(7일)을 싣는다 — 평문에는 없다', () => {
+    const url = 'https://x.test/teacher/password?t=' + 'B'.repeat(43)
+    const html = approvedMail({ ...one, passwordUrl: url }).html
+    expect(html).toContain(`href="${url}"`)
+    expect(html).toContain('비밀번호 정하기</a>')
+    expect(html).toContain('7일')
+    expect(approvedMail(one).html).not.toContain('/teacher/password')
+    expect(approvalNoticeText(one)).not.toContain('/teacher/password')
+  })
+  it('여러 반이면 제목에 반 수, 본문에 반별 코드를 싣는다', () => {
+    const m = approvedMail({ ...one, classes: [{ grade: 1, classNo: 2, code: 'AAA222' }, { grade: 2, classNo: 1, code: 'BBB333' }],
+      writings: [W(1), W(2)] })
+    expect(m.subject).toContain('예시초 2개 반')
+    expect(m.html).toContain('AAA222'); expect(m.html).toContain('BBB333')
+    expect(m.html).toContain('1학년 반의 받아쓰기'); expect(m.html).toContain('2학년 이상 반의 받아쓰기')
   })
 })
 
@@ -287,7 +313,7 @@ describe('메일 속 링크는 새 탭으로 연다', () => {
   // 실제로 밟았다(2026-10-12, 관리자 알림 메일). 헤더를 풀지 말고 링크를 새 탭으로 연다.
   const all = [
     applyNoticeMail({ schoolName: '예시초', grade: 1, classNo: 2, teacherName: '김담임', childCount: 1, adminUrl: 'https://x.test/admin/codes' }),
-    approvedMail({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }),
+    approvedMail(A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) })),
     teacherLinkMail({ url: 'https://x.test/teacher/password?t=abc', purpose: 'reset' }),
   ]
   it('[REGRESSION] 세 메일의 모든 <a>에 target="_blank" rel="noopener noreferrer"', () => {

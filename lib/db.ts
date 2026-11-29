@@ -584,6 +584,8 @@ export async function insertClassCode(c: NewClassCodeInput): Promise<ClassCodeRo
  */
 export async function insertApplication(
   c: NewClassCodeInput, roster: RosterChild[],
+  /** 신청한 선생님의 역할과 한 신청서로 함께 들어온 반 묶음(migration 013) — 없으면 담임 한 반 */
+  opts: { role?: 'homeroom' | 'basic'; batch?: string | null } = {},
 ): Promise<ClassCodeRow | 'duplicate'> {
   const { data, error } = await sb().from('class_codes').insert({
     code: c.code,
@@ -591,6 +593,7 @@ export async function insertApplication(
     grade: c.grade, class_no: c.classNo,
     teacher_name: c.teacherName, teacher_phone: c.teacherPhone, teacher_email: c.teacherEmail,
     status: 'pending', applied_at: new Date().toISOString(),
+    applicant_role: opts.role ?? 'homeroom', apply_batch: opts.batch ?? null,
   }).select(CLASS_CODE_COLS).single()
   if ((error as { code?: string } | null)?.code === '23505') return 'duplicate'
   fail(error)
@@ -639,6 +642,28 @@ export async function approveClassCode(
   const row = cur as unknown as ClassCodeRow
   if (row.status !== 'active') throw new Error(`승인이 반영되지 않았습니다(코드 ${row.code}) — 다시 시도해 주세요.`)
   return { row, already: true }
+}
+
+/**
+ * 신청 승인 — 한 신청서로 함께 들어온 반(묶음, migration 013)은 **한 번에** 승인한다(체크리스트 3.19·3.20 — 기초학습 담당이 여러 반을
+ * 신청하면 메일 한 통에 반별 코드를 받는다). 누른 반은 `approveClassCode`(멱등 가드)로, 나머지는 묶음의 pending만 active로 바꾼다.
+ * 다른 탭이 일부만 승인했어도 남은 반을 마저 승인한다. `already`는 이 호출이 아무 반도 승인하지 않았을 때만 true(그때는 메일을 다시
+ * 보내지 않는다). `rows`는 묶음의 모든 반(학년·반 순) — 묶음이 아니면 그 반 하나.
+ */
+export async function approveApplication(id: string): Promise<{ rows: ClassCodeRow[]; already: boolean } | null> {
+  const r = await approveClassCode(id)
+  if (!r) return null
+  const batch = r.row.apply_batch
+  if (!batch) return { rows: [r.row], already: r.already }
+  const { data: upd, error } = await sb().from('class_codes')
+    .update({ status: 'active' }).eq('apply_batch', batch).eq('status', 'pending').select('id')
+  fail(error)
+  const { data: all, error: e2 } = await sb().from('class_codes')
+    .select(CLASS_CODE_COLS).eq('apply_batch', batch).order('grade').order('class_no')
+  fail(e2)
+  const rows = (all ?? []) as unknown as ClassCodeRow[]
+  if (rows.some(x => x.status !== 'active')) throw new Error(`승인이 반영되지 않았습니다(묶음 ${batch}) — 다시 시도해 주세요.`)
+  return { rows, already: r.already && (upd ?? []).length === 0 }
 }
 
 /** 명단 1줄. 신청 때 올라온 값은 고치지 않는다(틀렸으면 반려 = 삭제 후 재신청) — 바뀌는 것은 **빼기·되살리기**와

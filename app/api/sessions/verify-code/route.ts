@@ -44,6 +44,7 @@ export async function POST(req: Request) {
     const base = {
       schoolName: row.school_name, grade: row.grade, classNo: row.class_no,
       teacherName: row.teacher_name, teacherPhone: row.teacher_phone, teacherEmail: row.teacher_email,
+      role: row.applicant_role,
     }
     if (parsed.data.childNo === undefined) {
       // 지금 시작하면 받을 양식 — 기록지 칸의 종류·개수와 쓰기 코드는 학기가 달라도 같은 학년이면 같다(ww01~10 / sw01~05)

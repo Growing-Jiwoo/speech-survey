@@ -43,8 +43,9 @@ const newRow = (c?: RosterCells): Row =>
   ({ id: seq++, childNo: '', name: '', gender: '', birth: '', ...c })
 
 /** 전부 깨끗할 때만 확정 명단. 한 줄이라도 문제가 있거나, 번호가 겹치거나, 표가 비면 null —
- *  부모의 제출 버튼이 이 값 하나로 잠긴다(명단의 유효성은 이 컴포넌트가 전부 소유한다). */
-function confirmOf(rows: Row[]): RosterChild[] | null {
+ *  부모의 제출 버튼이 이 값 하나로 잠긴다(명단의 유효성은 이 컴포넌트가 전부 소유한다).
+ *  기초학습 담당의 반 묶음(BatchRoster)도 처음 나눈 명단을 이것으로 확정한다 — 화면에만 있는 합격선을 만들지 않게. */
+export function confirmOf(rows: RosterCells[]): RosterChild[] | null {
   if (rows.length === 0 || dupChildNos(rows).size > 0) return null
   const out: RosterChild[] = []
   for (const r of rows) {
@@ -55,13 +56,17 @@ function confirmOf(rows: Row[]): RosterChild[] | null {
   return out
 }
 
-export function RosterEditor({ onChange }: {
+export function RosterEditor({ onChange, initial, bare = false }: {
   /** 오류 없는 확정 명단(제출 가능 상태)일 때만 배열, 아니면 null */
   onChange: (roster: RosterChild[] | null) => void
+  /** 처음 보일 줄 — 기초학습 담당의 반 묶음이 파일을 반별로 나눠 넘긴다(BatchRoster). 처음 확정 여부는 부모가 `confirmOf`로 안다 */
+  initial?: RosterCells[]
+  /** 파일 올리기 상자를 숨긴다 — 반 묶음에서는 파일을 위(BatchRoster)에서 한꺼번에 올린다 */
+  bare?: boolean
 }) {
-  const [rows, setRows] = useState<Row[]>([])
+  const [rows, setRows] = useState<Row[]>(() => (initial ?? []).map(c => newRow(c)))
   /** 표가 파일에서 왔는지(손으로 줄을 추가해 만든 표가 아닌지) — 실패 문구가 남은 표를 무엇이라 부를지 가른다 */
-  const [fromFile, setFromFile] = useState(false)
+  const [fromFile, setFromFile] = useState(!!initial?.length)
   const [notice, setNotice] = useState<{ rrnSeen: boolean; missingCols: string[] }>(
     { rrnSeen: false, missingCols: [] })
   const [err, setErr] = useState('')
@@ -148,7 +153,7 @@ export function RosterEditor({ onChange }: {
   return (
     <div>
       {/* 업로드 상자 — 클릭·드래그 둘 다 받는다(교사 PC는 파일 탐색기에서 끌어오는 쪽이 빠르다) */}
-      <div
+      {!bare && <div
         onDragOver={e => { e.preventDefault(); setDrag(true) }}
         onDragLeave={() => setDrag(false)}
         onDrop={e => {
@@ -185,7 +190,7 @@ export function RosterEditor({ onChange }: {
           className="btn-ghost mx-auto mt-3 h-9 px-4 text-[13px]">
           파일 선택
         </button>
-      </div>
+      </div>}
 
       {err && <p role="alert" className="mt-3 whitespace-pre-line text-sm text-rec-deep">{err}</p>}
 

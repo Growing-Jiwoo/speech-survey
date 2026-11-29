@@ -29,7 +29,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Select } from '@/components/Select'
 import { normBirth } from '@/lib/birth'
-import { gradeClassLabel, pad2 } from '@/lib/format'
+import { gradeClassLabel, pad2, roleLabel } from '@/lib/format'
 import { postJson } from '@/lib/http'
 import { hasHangul, qwertyFromHangul } from '@/lib/hangul-keys'
 import { clearState, loadClassCode, loadState, newState, saveClassCode, saveState, storageWritable } from '@/lib/survey-state'
@@ -76,6 +76,8 @@ function FieldError({ id, msg }: { id: string; msg?: string }) {
 interface ClassInfo {
   schoolName: string; grade: number; classNo: number
   teacherName: string; teacherPhone: string | null; teacherEmail: string | null
+  /** 신청한 선생님의 역할 — 「담임」/「기초학습 담당」(배포 직후 옛 응답에는 없다) */
+  role?: 'homeroom' | 'basic'
 }
 
 /** verify-code 응답의 명단 1줄(childNo 없이 부를 때만 온다). */
@@ -677,7 +679,7 @@ export default function StartPage() {
                   잘렸고(「…@example.c / om」), 그냥 접으면 하이픈에서 잘렸다(「e2e- / teacher@…」, 2026-10-08 야간
                   점검). 덩어리는 통째로 다음 줄로 가고, 칸보다 긴 주소만 그 안에서 접힌다(break-all). */}
               <p className="mt-0.5 text-[12.5px]">
-                담임 {confirm.cls.teacherName}
+                {roleLabel(confirm.cls.role)} {confirm.cls.teacherName}
                 {confirm.cls.teacherPhone && <> · {confirm.cls.teacherPhone}</>}
                 {confirm.cls.teacherEmail && (
                   <> · <span className="inline-block max-w-full break-all">{confirm.cls.teacherEmail}</span></>

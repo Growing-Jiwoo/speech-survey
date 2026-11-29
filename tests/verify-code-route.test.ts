@@ -41,7 +41,7 @@ describe('POST /api/sessions/verify-code', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       schoolName: '서울신구초등학교', grade: 1, classNo: 2,
-      teacherName: '김담임', teacherPhone: '01012345678', teacherEmail: null,
+      teacherName: '김담임', teacherPhone: '01012345678', teacherEmail: null, role: 'homeroom',
       alreadyTested: null, removedNo: null,
     })
     expect(db.childTestState).toHaveBeenCalledWith(ROW.id, 3)
@@ -76,7 +76,7 @@ describe('POST /api/sessions/verify-code', () => {
   it('[REGRESSION] 응답에 다른 아동 번호 목록이 실리지 않는다 — 물어본 번호의 상태만 답한다', async () => {
     const json = await (await POST(req({ code: 'K7M2P9', childNo: 3 }))).json()
     expect(Object.keys(json).sort()).toEqual(
-      ['alreadyTested', 'classNo', 'grade', 'removedNo', 'schoolName', 'teacherEmail', 'teacherName', 'teacherPhone'])
+      ['alreadyTested', 'classNo', 'grade', 'removedNo', 'role', 'schoolName', 'teacherEmail', 'teacherName', 'teacherPhone'])
   })
   it('childNo 없음은 유효(명단 조회) — 범위 밖 값만 400', async () => {
     expect((await POST(req({ code: 'K7M2P9' }))).status).toBe(200)

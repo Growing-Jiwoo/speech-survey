@@ -138,8 +138,8 @@ describe('termOf / termKey / termLabel — 학기 구분', () => {
 })
 
 describe('approvalNoticeText', () => {
-  const V = { teacherName: '김선생', schoolName: '서울가곡초등학교', grade: 1, classNo: 3,
-    code: 'SGT2E4', surveyUrl: 'https://x.kr', writing: { semester: 2 as const, kind: 'word' as const, items: ['가가', '나나'] } }
+  const V = { teacherName: '김선생', schoolName: '서울가곡초등학교', classes: [{ grade: 1, classNo: 3, code: 'SGT2E4' }],
+    surveyUrl: 'https://x.kr', writings: [{ semester: 2 as const, kind: 'word' as const, items: ['가가', '나나'] }] }
 
   it('교사·학교·학급·코드·검사 주소와 시작 안내를 모두 담는다', () => {
     const t = approvalNoticeText(V)
@@ -148,6 +148,21 @@ describe('approvalNoticeText', () => {
     expect(t).toContain('학급 코드: SGT2E4')
     expect(t).toContain('검사 주소: https://x.kr')
     expect(t).toMatch(/학급 코드를 입력/)
+    expect(t).toContain('선생님 페이지(https://x.kr/teacher)')
+  })
+
+  it('여러 반(기초학습 담당)은 반마다 코드를, 쓰기 과제가 둘이면 문항을 과제마다 싣는다', () => {
+    const t = approvalNoticeText({ ...V,
+      classes: [{ grade: 1, classNo: 2, code: 'AAA222' }, { grade: 2, classNo: 1, code: 'BBB333' }],
+      writings: [{ semester: 2, kind: 'word', items: ['가가'] }, { semester: 2, kind: 'sentence', items: ['나나 다다'] }] })
+    expect(t).toContain('서울가곡초등학교 1-2, 2-1 학급의 읽기 선별검사 신청을 확인했습니다.')
+    expect(t).toContain('- 1-2: AAA222'); expect(t).toContain('- 2-1: BBB333')
+    expect(t).toContain('1학년 반의 받아쓰기는 아래 낱말로'); expect(t).toContain('2학년 이상 반의 받아쓰기는 아래 문장으로')
+    expect(t).toContain('불러 줄 낱말이나 문장이')
+  })
+
+  it('[REGRESSION] 평문에는 비밀번호 링크가 없다 — 카톡·문자로 퍼진다(체크리스트 3.20)', () => {
+    expect(approvalNoticeText(V)).not.toContain('/teacher/password')
   })
 
   it('[REGRESSION] 코드를 보관하라고 말한다 — 재발급 경로가 없어 잃으면 담당자 문의뿐이다', () => {
