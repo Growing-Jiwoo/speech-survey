@@ -135,6 +135,10 @@ export function termOf(iso: string): Term {
  * 학급이 지난 학년도 것인가 — 그 학급으로는 새 검사를 시작하지 않는다(결과 보기·스캔본·결과지는 둔다). 사용자 확정(2026-11-29) —
  * 담당자 회신 아님. 학급 코드에는 만료가 없어, 막지 않으면 3월에 진급한 아이가 지난 학년 양식으로 검사된다(migration 012).
  */
+/** 신청한 선생님의 역할 표기 — 결과지 화면·메일·관리자 화면의 「담임 김서연」 자리(체크리스트 3.23). 기초학습 담당이 신청한 반에
+ *  「담임」이라고 쓰면 틀린 말이다(담당자 요청 2026-11-29 — 기초학습 담당이 여러 반을 신청한다) */
+export const roleLabel = (role: 'homeroom' | 'basic' | undefined) => (role === 'basic' ? '기초학습 담당' : '담임')
+
 export const PAST_YEAR_MSG = '지난 학년도 학급 코드예요. 새 학년도 검사는 다시 신청해 주세요.'
 export const pastSchoolYear = (schoolYear: number, nowIso = new Date().toISOString()) => schoolYear < termOf(nowIso).year
 

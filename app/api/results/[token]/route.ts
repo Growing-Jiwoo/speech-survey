@@ -53,7 +53,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     // 아동 실명·점수·판정이 담긴 응답이다 — 중간 캐시·뒤로가기 복원에 남기지 않는다
     // (PDF 라우트와 같은 방침). 새로고침이 곧 최신 상태여야 한다는 이 라우트의 약속도 이것이 지킨다.
     return NextResponse.json({
-      cls: { schoolName: row.school_name, grade: row.grade, classNo: row.class_no, teacherName: row.teacher_name },
+      cls: { schoolName: row.school_name, grade: row.grade, classNo: row.class_no, teacherName: row.teacher_name, role: row.applicant_role },
       taskMax: scoringFor(form).taskMax,
       terms,
       removed,

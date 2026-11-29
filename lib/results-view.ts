@@ -229,6 +229,8 @@ export interface ResultsSummary {
   /** 이 네 칸은 서로 겹치지 않는다 — 아이 하나는 한 칸에만 센다(합이 검사 인원과 맞아야 한다).
    *  칸은 **대표 검사의 화면 상태**(접힌 행의 상태 배지와 같은 값)다 */
   scored: number; scoring: number; scanWait: number; unsubmitted: number
+  /** 판정이 양호인 아이 — 위험·주의와 같이 대표 검사의 판정으로 센다(선생님 페이지 판정 필터, 담당자 요청 2026-11-29) */
+  good: number
   /** 채점 완료 중 위험·주의(대표 검사 판정 — 접힌 행의 판정과 같다) */
   risk: number; caution: number
   /** 명단에만 있는 아이 */
@@ -246,8 +248,18 @@ export interface ResultsSummary {
  *   「채점 완료」(판정도 센다 — 접힌 행의 판정 칸이 그 판정을 보인다), 아니면 「채점 중」(사용자 확정 2026-11-07, 담당자 회신 아님).
  *   안 주면(학기를 가로지를 필요가 없는 호출부 — 결과지 요청의 받을 수 있는 수) 종전대로 `sessionLabel`.
  */
+/** 요약 줄이 이 아이를 어느 판정으로 세는지 — 요약 숫자와 판정 필터가 같은 값을 쓰게 한 곳에 둔다(사용자 확정 2026-11-29).
+ *  대표 검사가 채점 완료이고 판정이 있을 때만 값이 있다. */
+export function summaryVerdict(c: ResultsChild, acrossIds?: ReadonlyMap<number, string>): Verdict | null {
+  const rep = representativeSession(c)
+  if (!rep) return null
+  let label: SessionLabel = acrossIds ? termSessionLabel(rep, rep.id, acrossIds.get(c.childNo)) : sessionLabel(rep, rep.id)
+  if (label === 'laterTerm') label = rep.status === 'scored' ? 'scored' : 'scoring'
+  return label === 'scored' ? rep.verdict : null
+}
+
 export function summarize(children: ResultsChild[], acrossIds?: ReadonlyMap<number, string>): ResultsSummary {
-  const s: ResultsSummary = { tested: 0, scored: 0, scoring: 0, scanWait: 0, unsubmitted: 0, risk: 0, caution: 0, untested: 0, downloadable: 0 }
+  const s: ResultsSummary = { tested: 0, scored: 0, scoring: 0, scanWait: 0, unsubmitted: 0, risk: 0, caution: 0, good: 0, untested: 0, downloadable: 0 }
   for (const c of children) {
     const rep = representativeSession(c)
     if (!rep) { s.untested++; continue }
@@ -258,7 +270,11 @@ export function summarize(children: ResultsChild[], acrossIds?: ReadonlyMap<numb
     // 스캔 대기가 앞서는 것은 sessionLabel이 정한다 — 선생님이 할 일이 남았다(시작 화면 배너의 수와 같다).
     let label: SessionLabel = acrossIds ? termSessionLabel(rep, rep.id, acrossIds.get(c.childNo)) : sessionLabel(rep, rep.id)
     if (label === 'laterTerm') label = rep.status === 'scored' ? 'scored' : 'scoring'
-    if (label === 'scored') { s.scored++; if (rep.verdict === 'risk') s.risk++; if (rep.verdict === 'caution') s.caution++ }
+    if (label === 'scored') {
+      s.scored++
+      const v = summaryVerdict(c, acrossIds)
+      if (v === 'risk') s.risk++; if (v === 'caution') s.caution++; if (v === 'good') s.good++
+    }
     else if (label === 'scoring') s.scoring++
     else if (label === 'scanWait') s.scanWait++
     else s.unsubmitted++   // 대표 검사는 스캔 대상 자신이라 「재검사로 대체」가 되지 않는다 — 남는 것은 미제출뿐

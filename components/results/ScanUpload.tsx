@@ -45,7 +45,7 @@ const SKIP_REASON: Record<Exclude<PageProblem, 'unreadable' | 'duplicate' | 'ret
 const monthDay = (iso: string) =>
   new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
 
-export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTargets, emptyNotice = false }: {
+export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTargets, emptyNotice = false, hideEntry = false, openRef }: {
   token: string
   /** 이 반의 기록지 QR 반 표시 */
   sheetTag: string
@@ -57,6 +57,10 @@ export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTarget
   refreshTargets?: () => Promise<ScanTarget[] | null>
   /** 올릴 아이가 없을 때도 「지금 올릴 쓰기 기록지가 없어요」를 보인다 — 시작 화면 [쓰기 스캔본 올리기]의 메일 링크(`?scan=1`)로 왔을 때 */
   emptyNotice?: boolean
+  /** 입구 카드를 그리지 않는다 — 선생님 페이지는 「검사 진행」 3단계 [스캔본 올리기]가 파일 선택을 연다(체크리스트 3.0·3.12) */
+  hideEntry?: boolean
+  /** 바깥 버튼이 파일 선택을 여는 함수를 여기서 받는다(hideEntry와 함께) */
+  openRef?: React.RefObject<(() => void) | null>
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<Phase | null>(null)
@@ -266,11 +270,18 @@ export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTarget
     return () => { document.body.style.overflow = prev }
   }, [open])
 
+  // 바깥 버튼(선생님 페이지 3단계)이 파일 선택을 열게 한다 — 읽는 중·올리는 중에는 열지 않는다(입구 버튼과 같은 규칙)
+  useEffect(() => {
+    if (!openRef) return
+    openRef.current = () => { if (!busy) inputRef.current?.click() }
+    return () => { openRef.current = null }
+  }, [openRef, busy])
+
   return (
     <>
       {/* 입구 — 반 전체 검사가 끝난 뒤 선생님이 한 번 올린다(시안 5). 올릴 수 있는 아이가 없으면 숨긴다
           (확인 창은 그대로 — 확인하는 사이 목록이 바뀌어도 고른 것이 사라지지 않게) */}
-      {targets.some(isEligible) && <section
+      {!hideEntry && targets.some(isEligible) && <section
         onDragOver={e => { e.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={e => { e.preventDefault(); setDragOver(false); if (!busy) void start([...e.dataTransfer.files]) }}
@@ -285,15 +296,17 @@ export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTarget
             트랩이 그 body를 「닫을 때 돌아갈 곳」으로 기억한다. 창이 떠 있는 동안은 창이 가리고 키보드도 창 안에 갇힌다 */}
         <button type="button" onClick={() => { if (!busy) inputRef.current?.click() }}
           className="btn-outline h-[42px] px-5 text-[14px]">파일 선택</button>
-        <input ref={inputRef} type="file" hidden multiple accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-          onChange={e => { const l = [...(e.target.files ?? [])]; e.target.value = ''; void start(l) }} />
         {readErr && <p role="alert" className="w-full text-[13px] text-rec-deep">{readErr}</p>}
       </section>}
+      {/* 파일 입력은 입구 카드 밖에 둔다 — 입구가 없는 선생님 페이지에서도 3단계 버튼이 연다 */}
+      <input ref={inputRef} type="file" hidden multiple accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+        onChange={e => { const l = [...(e.target.files ?? [])]; e.target.value = ''; void start(l) }} />
+      {hideEntry && readErr && <p role="alert" className="card mt-4 p-4 text-[13px] text-rec-deep">{readErr}</p>}
       {/* 시작 화면 [쓰기 스캔본 올리기]의 메일 링크로 왔는데 올릴 아이가 없다 — 입구가 숨어 있으면 그 버튼으로 온 까닭을 찾지 못한다 */}
       {emptyNotice && !targets.some(isEligible) && (
         <p className="card mt-4 p-4 text-[13px] leading-relaxed text-ink-soft">
           <b className="text-ink">지금 올릴 쓰기 기록지가 없어요.</b><br />
-          쓰기를 「스캔본으로 올리기」로 한 검사가 제출되면 여기서 기록지 스캔본을 올릴 수 있어요.
+          검사가 제출되면 여기서 쓰기 기록지 스캔본을 올릴 수 있어요.
         </p>
       )}
 

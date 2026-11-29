@@ -34,7 +34,6 @@ vi.mock('pdf-lib', async () => {
   }
 })
 
-import { POST as REQUEST } from '@/app/api/results/request/route'
 import { GET as LIST } from '@/app/api/results/[token]/route'
 import { POST as ROSTER } from '@/app/api/results/[token]/roster/route'
 import { GET as SHEETS } from '@/app/api/results/[token]/sheets.pdf/route'
@@ -56,12 +55,6 @@ const CODE_ROW = {
   created_at: '2026-09-21T00:00:00.000Z', status: 'active' as const, applied_at: null, apply_seq: 1, school_year: termOf(new Date().toISOString()).year, applicant_role: 'homeroom' as const, apply_batch: null,
 }
 
-let ipSeq = 0
-const reqFor = (body: unknown, ip = `10.9.0.${++ipSeq}`) => new Request('http://x/api/results/request', {
-  method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
-  body: JSON.stringify(body),
-})
-
 // 결과는 학기별로 묶이고(lib/results termGroups) 「지금 학기」가 기본이다 — 「지금」을 2026학년도 2학기로 고정한다.
 // 아래 픽스처의 2026-09 검사는 지금 학기, 2026-05 검사는 지난 학기다.
 const NOW = '2026-11-05T03:00:00.000Z'
@@ -75,152 +68,6 @@ beforeEach(() => {
   vi.mocked(db.listRoster).mockResolvedValue([])
   vi.mocked(db.listRosterAll).mockResolvedValue([])
   vi.mocked(mail.sendMail).mockResolvedValue({ ok: true, id: 'mail-1' })
-})
-
-describe('POST /api/results/request', () => {
-  // 코드당 쿨다운은 모듈 상태라 테스트마다 다른 코드를 쓴다.
-  // CODE_ALPHABET(lib/schema.ts)이 0·1·I·L·O를 뺀 집합이라 2~9만으로 만들어야 서로도, 형식 검증과도 부딪히지 않는다.
-  // 2222 + n으로 만들면 테스트가 늘어 n이 8을 넘는 순간 0이 섞여(2230) 형식 오류 400이 난다 — 8진수 자리를 2~9로 옮긴다.
-  const codeOf = (n: number) => `RQ${n.toString(8).padStart(4, '0').replace(/[0-7]/g, d => String(Number(d) + 2))}`
-  let n = 0
-  const fresh = () => {
-    const code = codeOf(++n)
-    vi.mocked(db.findClassCode).mockResolvedValue({ ...CODE_ROW, code })
-    return code
-  }
-
-  it('등록된 이메일로 링크를 보내고 가린 주소·채점 수를 돌려준다', async () => {
-    const res = await REQUEST(reqFor({ code: fresh() }))
-    expect(res.status).toBe(200)
-    const json = await res.json()
-    expect(json).toEqual({ sent: true, maskedEmail: 'k***@sch***.kr', scoredCount: 0 })
-    expect(mail.sendMail).toHaveBeenCalledTimes(1)
-    const call = vi.mocked(mail.sendMail).mock.calls[0][0]
-    expect(call.to).toBe('kim@school.kr')
-    // 링크는 /results/<classCodeId>.<exp>.<sig> — 주체가 코드 id다
-    const url = vi.mocked(mail.resultsLinkMail).mock.calls[0][0].resultsUrl
-    expect(url).toMatch(new RegExp(`^http://x/results/${CID}\\.\\d+\\.[0-9a-f]{64}$`))
-  })
-  it('[REGRESSION] 바디의 이메일은 무시한다 — 요청자가 주소를 정하면 코드가 곧 열쇠다', async () => {
-    await REQUEST(reqFor({ code: fresh(), email: 'attacker@evil.com', teacherEmail: 'attacker@evil.com' }))
-    expect(vi.mocked(mail.sendMail).mock.calls[0][0].to).toBe('kim@school.kr')
-  })
-  it('APP_URL이 있으면 Host 헤더 대신 그 origin을 쓴다', async () => {
-    vi.stubEnv('APP_URL', 'https://survey.example.kr')
-    await REQUEST(reqFor({ code: fresh() }))
-    expect(vi.mocked(mail.resultsLinkMail).mock.calls[0][0].resultsUrl).toMatch(/^https:\/\/survey\.example\.kr\/results\//)
-    vi.unstubAllEnvs()
-  })
-  it('코드가 없거나 pending이면 404 — 같은 문구(승인 여부를 새지 않게)', async () => {
-    vi.mocked(db.findClassCode).mockResolvedValueOnce(null)
-    // 'O'는 CODE_ALPHABET(lib/schema.ts)에 없다(0과 혼동 방지로 제외) — 형식 검증을 통과해야 하는
-    // 자리라 'NADA22'를 쓴다.
-    const a = await REQUEST(reqFor({ code: 'NADA22' }))
-    vi.mocked(db.findClassCode).mockResolvedValueOnce({ ...CODE_ROW, status: 'pending' })
-    const b = await REQUEST(reqFor({ code: 'PEND22' }))
-    expect(a.status).toBe(404); expect(b.status).toBe(404)
-    expect((await a.json()).error).toBe((await b.json()).error)
-    expect(mail.sendMail).not.toHaveBeenCalled()
-  })
-  it('형식 밖 코드는 400', async () => {
-    expect((await REQUEST(reqFor({ code: 'x' }))).status).toBe(400)
-  })
-  it('[REGRESSION] 같은 코드 60초 안 재요청은 429 + 남은 초 — IP가 달라도 막힌다(학교=IP 하나, 막을 것은 코드 연타)', async () => {
-    const code = fresh()
-    expect((await REQUEST(reqFor({ code }, '10.9.1.1'))).status).toBe(200)
-    const res = await REQUEST(reqFor({ code }, '10.9.1.2'))
-    expect(res.status).toBe(429)
-    const json = await res.json()
-    expect(json.retryAfterSec).toBeGreaterThan(0)
-    expect(json.retryAfterSec).toBeLessThanOrEqual(60)
-    expect(mail.sendMail).toHaveBeenCalledTimes(1)
-  })
-  it('teacher_email이 null이면 400 — 정상 흐름 미도달 방어선(발급 이메일 필수화)', async () => {
-    vi.mocked(db.findClassCode).mockResolvedValueOnce({ ...CODE_ROW, code: fresh(), teacher_email: null })
-    const res = await REQUEST(reqFor({ code: 'ANY222' }))
-    expect(res.status).toBe(400)
-    expect(mail.sendMail).not.toHaveBeenCalled()
-  })
-  it('메일 발송 실패는 502 — "보냈어요"를 거짓으로 말하지 않는다. 쿨다운도 소비하지 않는다', async () => {
-    const code = fresh()
-    vi.mocked(mail.sendMail).mockResolvedValueOnce({ ok: false, error: 'resend down' })
-    const res = await REQUEST(reqFor({ code }))
-    expect(res.status).toBe(502)
-    expect((await res.json()).error).not.toMatch(/resend down/)
-    // 실패 뒤 곧바로 다시 누르면 다시 시도할 수 있어야 한다
-    vi.mocked(db.findClassCode).mockResolvedValue({ ...CODE_ROW, code })
-    expect((await REQUEST(reqFor({ code }))).status).toBe(200)
-  })
-  it('scoredCount는 **받을 수 있는** 수 — 쓰기 스캔본을 기다리는 아이도 읽기 점수는 링크에서 볼 수 있다', async () => {
-    vi.mocked(db.classResults).mockResolvedValueOnce([{
-      id: 's1', child_no: 1, child_name: '가', gender: '여', grade: 1, form_id: null, birth_ymd: '190312', checklist: [],
-      started_at: '2026-09-22T01:00:00.000Z', submitted_at: '2026-09-22T01:20:00.000Z',
-      recordings: [], reading_marks: [], sentence_scores: [], sentence_times: [], writing_answers: [],
-      writing_mode: 'scan' as const, writing_scan: null,
-    }])
-    const json = await (await REQUEST(reqFor({ code: fresh() }))).json()
-    expect(json.scoredCount).toBe(1)
-  })
-  it('[REGRESSION] scoredCount는 명단에서 뺀 아이를 세지 않는다 — 링크의 표에 없는 아이로 「받을 수 있어요」를 말하지 않게(2026-11-07)', async () => {
-    vi.mocked(db.classResults).mockResolvedValueOnce([{
-      id: 's1', child_no: 1, child_name: '가', gender: '여', grade: 1, form_id: null, birth_ymd: '190312', checklist: [],
-      started_at: '2026-09-22T01:00:00.000Z', submitted_at: '2026-09-22T01:20:00.000Z',
-      recordings: [], reading_marks: [], sentence_scores: [], sentence_times: [], writing_answers: [],
-      writing_mode: 'scan' as const, writing_scan: null,
-    }])
-    vi.mocked(db.listRosterAll).mockResolvedValueOnce([
-      { child_no: 1, child_name: '가', gender: '여', birth_ymd: '190312', consented_at: null, removed: true },
-    ])
-    const json = await (await REQUEST(reqFor({ code: fresh() }))).json()
-    expect(json.scoredCount).toBe(0)
-  })
-  // 담당자 요청(2026-10-22): 시작 화면에 「쓰기 스캔본 올리기」 블록 — 결과지처럼 담임 메일로 링크를 보낸다(코드만으로 올리게 하면
-  // 아이 앞 기기에서 아동 기록에 그림을 올릴 수 있다 — 담당자 확정 같은 날, 사용자 제안에 「알겠어!!」).
-  it('스캔본 올리기(purpose: scan)는 같은 결과지 화면 링크에 ?scan=1을 붙여 스캔본 메일로 보낸다', async () => {
-    const res = await REQUEST(reqFor({ code: fresh(), purpose: 'scan' }))
-    expect(res.status).toBe(200)
-    const arg = vi.mocked(mail.resultsLinkMail).mock.calls[0][0]
-    expect(arg.purpose).toBe('scan')
-    expect(arg.resultsUrl).toMatch(new RegExp(`^http://x/results/${CID}\\.\\d+\\.[0-9a-f]{64}\\?scan=1$`))
-  })
-  it('purpose가 없으면 결과지 메일이다 — 옛 화면 호환', async () => {
-    await REQUEST(reqFor({ code: fresh() }))
-    expect(vi.mocked(mail.resultsLinkMail).mock.calls[0][0].purpose).toBe('results')
-  })
-  it('결과지와 스캔본은 쿨다운을 따로 센다 — 결과지를 받은 직후에도 스캔본 링크는 받는다. 같은 것을 다시 누르면 429', async () => {
-    const code = fresh()
-    expect((await REQUEST(reqFor({ code }))).status).toBe(200)
-    expect((await REQUEST(reqFor({ code, purpose: 'scan' }))).status).toBe(200)
-    expect((await REQUEST(reqFor({ code, purpose: 'scan' }))).status).toBe(429)
-    expect(mail.sendMail).toHaveBeenCalledTimes(2)
-  })
-  it('모르는 purpose는 400', async () => {
-    expect((await REQUEST(reqFor({ code: fresh(), purpose: 'admin' }))).status).toBe(400)
-  })
-  it('채점 완료 수를 함께 돌려준다 — 화면이 「아직 채점된 학생이 없어요」를 낼 근거', async () => {
-    vi.mocked(db.classResults).mockResolvedValueOnce([{
-      id: 's1', child_no: 1, child_name: '가', gender: '여', grade: 1, form_id: null, birth_ymd: '190312', checklist: [],
-      started_at: '2026-09-22T01:00:00.000Z', submitted_at: '2026-09-22T01:20:00.000Z',
-      recordings: [], reading_marks: [], sentence_scores: [], sentence_times: [], writing_answers: [],
-      writing_mode: 'screen' as const, writing_scan: null,
-    }])
-    const json = await (await REQUEST(reqFor({ code: fresh() }))).json()
-    expect(json.scoredCount).toBe(1)
-  })
-  it('채점 수는 링크가 처음 보이는 학기의 수다 — 지금 학기에 검사가 있으면 지금 학기, 없으면 검사가 있는 최근 학기(2026-11-05)', async () => {
-    const row = (id: string, started_at: string, submitted = true) => ({
-      id, child_no: 1, child_name: '가', gender: '여', grade: 1, form_id: null, birth_ymd: '190312', checklist: [],
-      started_at, submitted_at: submitted ? started_at : null,
-      recordings: [], reading_marks: [], sentence_scores: [], sentence_times: [], writing_answers: [],
-      writing_mode: 'screen' as const, writing_scan: null,
-    })
-    // 지난 학기에만 채점된 검사 → 링크는 지난 학기를 보인다 → 1
-    vi.mocked(db.classResults).mockResolvedValueOnce([row('s1', '2026-05-01T01:00:00.000Z')])
-    expect((await (await REQUEST(reqFor({ code: fresh() }))).json()).scoredCount).toBe(1)
-    // 지금 학기에 진행 중인 검사가 있으면 지금 학기를 보인다 → 지난 학기 결과지는 세지 않는다
-    vi.mocked(db.classResults).mockResolvedValueOnce([row('s1', '2026-05-01T01:00:00.000Z'), row('s2', '2026-10-01T01:00:00.000Z', false)])
-    expect((await (await REQUEST(reqFor({ code: fresh() }))).json()).scoredCount).toBe(0)
-  })
 })
 
 describe('GET /api/results/[token]', () => {
@@ -243,7 +90,7 @@ describe('GET /api/results/[token]', () => {
     const res = await listReq(await createResultsToken(CID, 'test-secret'))
     expect(res.status).toBe(200)
     const json = await res.json()
-    expect(json.cls).toEqual({ schoolName: '대구가창초등학교', grade: 1, classNo: 2, teacherName: '김서연' })
+    expect(json.cls).toEqual({ schoolName: '대구가창초등학교', grade: 1, classNo: 2, teacherName: '김서연', role: 'homeroom' })
     // 문장 읽기는 만점이 없는 비율(어절/10초)이라 taskMax에 없다(lib/scoring CountTaskKey)
     expect(json.taskMax).toEqual({ wordReading: 14, writing: 10 })
     // 검사가 한 학기(지금 학기)에만 있으면 학기도 하나다

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   sessionCreateSchema, sessionCreateDirectSchema, sessionCreateFromRosterSchema,
   phoneSchema, classCodeSchema, childNoSchema, classCodeCreateSchema,
-  classCodeEmailSchema, resultsRequestSchema,
+  classCodeEmailSchema,
   applySchema, rosterChildSchema,
 } from '@/lib/schema'
 import { z } from 'zod'
@@ -137,16 +137,6 @@ describe('classCodeEmailSchema — 관리자 이메일 수정 바디', () => {
   it('[REGRESSION] 다른 필드는 걷어낸다 — 학급 정보 변경 경로가 되면 안 된다', () => {
     const d = classCodeEmailSchema.parse({ teacherEmail: 'a@b.kr', grade: 6, schoolName: '위조' })
     expect(d).toEqual({ teacherEmail: 'a@b.kr' })
-  })
-})
-
-describe('resultsRequestSchema — 결과지 링크 요청', () => {
-  it('코드만 받고 대문자 정규화 — 버튼 종류(purpose)가 없으면 결과지다(옛 화면)', () => {
-    expect(resultsRequestSchema.parse({ code: ' test24 ' })).toEqual({ code: 'TEST24', purpose: 'results' })
-    expect(resultsRequestSchema.parse({ code: 'TEST24', purpose: 'scan' })).toEqual({ code: 'TEST24', purpose: 'scan' })
-  })
-  it('형식 밖 코드는 거부', () => {
-    expect(resultsRequestSchema.safeParse({ code: 'TEST2' }).success).toBe(false)
   })
 })
 

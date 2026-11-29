@@ -24,20 +24,23 @@ import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
 // 폴더만 admin일 뿐 범용 컴포넌트다(관리자 전용 데이터를 알지 않는다).
 import { useFileDropGuard } from '@/hooks/useFileDropGuard'
-import { gradeClassLabel } from '@/lib/format'
+import { gradeClassLabel, roleLabel } from '@/lib/format'
 import { dispositionFilename, saveBlobAs } from '@/lib/download'
 import { requestJson } from '@/lib/http'
 import {
   awaitsScanWriting, defaultTerm, latestScored, latestSession, representativeSession, scanTargetIdsAcross, scanTargetSession,
   scanTargetsAcross, sessionLabel, termSessionLabel,
-  summarize, type RemovedChild, type ResultsChild, type ResultsSession, type ResultsTerm, type SessionLabel,
+  summarize, summaryVerdict, type RemovedChild, type ResultsChild, type ResultsSession, type ResultsTerm, type SessionLabel,
 } from '@/lib/results-view'
 import { FLUENCY_UNIT, VERDICT_LABEL, fluencyLabel, type CountTaskKey, type TaskKey, type Verdict } from '@/lib/scoring'
 import { VerdictBadge } from '@/components/VerdictBadge'
+import { AddStudentDialog } from './AddStudentDialog'
 import { ScanUpload } from './ScanUpload'
+import { TeacherSteps } from './TeacherSteps'
 
 interface Payload {
-  cls: { schoolName: string; grade: number; classNo: number; teacherName: string }
+  /** role: 신청한 선생님의 역할(migration 013) — 「담임」/「기초학습 담당」 표기. 배포 직후 옛 응답에는 없다 */
+  cls: { schoolName: string; grade: number; classNo: number; teacherName: string; role?: 'homeroom' | 'basic' }
   /** 개수형 과제의 만점. 문장 읽기는 비율(어절/10초)이라 만점이 없다 */
   taskMax: Record<CountTaskKey, number>
   /** 검사가 있는 학기와 지금 학기, 최근 학기 먼저(lib/results termGroups). 명단에서 뺀 아이는 어느 학기에도 없다 */
@@ -134,10 +137,24 @@ const TASK_SHORT: Record<TaskKey, string> = { wordReading: '해독', sentenceRea
 /** 상태 코드로 실패를 나눈다 — 401(만료·변조)은 재시도해 봐야 소용없고 404는 학급이 사라진 것. */
 class ResultsError extends Error { constructor(readonly status: number) { super('results') } }
 
-export function ResultsView({ token, scanLink = false }: {
+/** 선생님 페이지에 넣을 때(app/teacher, 체크리스트 3.12~3.14) — 머리와 계정 버튼은 페이지가 그리고, 이 화면은 학급 머리 아래를
+ *  「검사 진행」 네 단계 + 판정 필터 + [학생 추가]로 바꾼다. 없으면 메일 링크(/results/<토큰>)의 종전 화면이다. */
+export interface TeacherMode {
+  /** 6자리 학급 코드 — 태블릿에서 검사를 시작할 때 쓴다(담당자 확인 2026-11-29). 학급 머리에 보인다 */
+  code: string
+  /** 지난 학년도 학급 — 기록지 인쇄·검사 실시를 끈다(migration 012) */
+  past: boolean
+  /** [기록지 인쇄] — 페이지가 기록지 인쇄 창을 연다 */
+  onPrint: () => void
+  /** [검사 실시] — 페이지가 로그아웃하고 시작 화면으로 보낸다 */
+  onRun: () => void
+}
+
+export function ResultsView({ token, scanLink = false, teacher }: {
   token: string
   /** 시작 화면 [쓰기 스캔본 올리기]의 메일 링크로 왔다(`?scan=1`) — 올릴 기록지가 없어도 스캔본 칸에 그렇다고 알린다 */
   scanLink?: boolean
+  teacher?: TeacherMode
 }) {
   // 데이터 로딩은 관리자 화면과 같은 react-query(app/providers.tsx가 전역 클라이언트를 준다) —
   // useEffect + setState로 직접 받으면 효과 안의 동기 setState가 된다.
@@ -165,6 +182,12 @@ export function ResultsView({ token, scanLink = false }: {
   /** 선생님이 고른 학기. null이면 처음 보일 학기 — 메일의 [쓰기 스캔본 올리기] 링크로 왔으면 지금 학기(대개 올릴 기록지가 있는
    *  학기다 — 올리기 카드는 어느 학기에서든 있다), 아니면 `defaultTerm` */
   const [termPick, setTermPick] = useState<string | null>(null)
+  /** 판정 필터(선생님 페이지) — 요약 버튼으로 고른다. null이면 전체(사용자 확정 2026-11-29, 담당자 요청 「위험을 누르면 위험 학생만」) */
+  const [verdictPick, setVerdictPick] = useState<Verdict | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [addMsg, setAddMsg] = useState('')
+  /** 3단계 [스캔본 올리기]가 ScanUpload의 파일 선택을 연다 */
+  const scanOpenRef = useRef<(() => void) | null>(null)
   // 스캔 카드 밖(카드가 없는 반이면 화면 어디든)에 파일을 떨어뜨리면 브라우저가 그 파일을 열어 결과지 화면을
   // 떠난다 — 확인 중이던 스캔본 창도 함께 사라진다. 카드 유무와 무관하게 이 화면 전체에서 막는다(2026-10-12 점검).
   useFileDropGuard()
@@ -181,7 +204,7 @@ export function ResultsView({ token, scanLink = false }: {
   const summary = useMemo(() => (view ? summarize(view.children, acrossIds) : null), [view, acrossIds])
   /** 학기를 바꾸면 고른 검사·펼친 줄·받기 오류를 비운다 — 다른 학기의 검사를 고른 채 받으면 화면에 없는 장이 섞인다 */
   function chooseTerm(key: string) {
-    setTermPick(key); setPicked(new Set()); setOpen(new Set()); setDlErr('')
+    setTermPick(key); setPicked(new Set()); setOpen(new Set()); setDlErr(''); setVerdictPick(null)
   }
 
   /** 확인 모달이 보여 줄 「이 검사들을 받습니다」 명단. 화면이 고른 것과 서버가 담을 것이
@@ -277,15 +300,15 @@ export function ResultsView({ token, scanLink = false }: {
   if (err && !data) return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 p-6 text-center">
       <Blip variant="idle" className="h-24 w-[100px]" />
-      <h1 className="text-xl font-bold">{err === 'other' ? '결과를 불러오지 못했어요' : '링크가 만료됐어요'}</h1>
+      <h1 className="text-xl font-bold">{err === 'other' ? '결과를 불러오지 못했어요' : teacher ? '로그인 시간이 지났어요' : '링크가 만료됐어요'}</h1>
       <p className="text-sm leading-relaxed text-ink-soft">
         {err === 'other'
           ? <>잠시 후 다시 시도해 주세요.</>
-          : <>검사 주소에서 학급 코드를 입력한 뒤<br />[결과지 받기]를 다시 눌러 주세요.</>}
+          : <>선생님 페이지에 로그인하면<br />결과를 다시 볼 수 있어요.</>}
       </p>
       {err === 'other'
         ? <button type="button" onClick={() => void refetch()} className="cta mt-2 max-w-60">다시 시도</button>
-        : <Link href="/" className="cta mt-2 max-w-60">검사 주소로 가기</Link>}
+        : <Link href="/teacher/login" className="cta mt-2 max-w-60">선생님 페이지로 가기</Link>}
       <p className="text-[12px] text-ink-mute">링크가 계속 열리지 않으면 담당자에게 문의해 주세요.</p>
     </main>
   )
@@ -298,6 +321,28 @@ export function ResultsView({ token, scanLink = false }: {
   const { children, provisional } = view
   const removed = data.removed ?? []
   const pickedCount = picked.size
+  /** 판정 필터를 거친 표의 아이들 — 요약 숫자와 같은 기준(summaryVerdict)이라 숫자와 걸러진 행 수가 늘 같다 */
+  const shown = verdictPick ? children.filter(c => summaryVerdict(c, acrossIds) === verdictPick) : children
+  /** 필터를 바꾸면 화면에서 사라지는 학생의 선택은 지운다 — 보이지 않는 장이 [선택한 결과지 받기]에 섞이지 않게 */
+  function chooseVerdict(v: Verdict | null) {
+    setVerdictPick(v)
+    if (!v) return
+    const keep = new Set(children.filter(c => summaryVerdict(c, acrossIds) === v).flatMap(c => c.sessions.map(x => x.id)))
+    setPicked(prev => new Set([...prev].filter(id => keep.has(id))))
+  }
+  /** 필터로 고른 학생의 결과지(아이마다 받을 수 있는 최신 한 장) */
+  const shownIds = shown.map(c => latestScored(c)?.id).filter((id): id is string => !!id)
+  const nextNo = Math.min(99, Math.max(0, ...children.map(c => c.childNo), ...removed.map(r => r.childNo)) + 1)
+  const addButton = teacher && (
+    <div className="border-t border-line/60 px-3 py-3 sm:px-4 lg:px-6">
+      <button type="button" onClick={() => { setAddMsg(''); setAddOpen(true) }}
+        className="-mx-2 inline-flex h-10 items-center gap-1.5 rounded-xl px-2 text-[14px] font-bold text-blue transition hover:bg-blue/5">
+        <svg viewBox="0 0 20 20" aria-hidden className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M10 4v12M4 10h12" /></svg>
+        학생 추가
+      </button>
+      {addMsg && <p role="status" className="mt-1 text-[13px] text-mint">{addMsg}</p>}
+    </div>
+  )
   /** 올리기 확인 창이 짝짓기 직전에 부른다. 화면의 조회와 따로 받는다 — 실패해도 화면이 오류로 바뀌지 않게
    *  (null을 돌려주면 창은 가진 목록으로 짝짓고, 서버가 대상 검사를 다시 확인한다). 받으면 화면도 새 목록으로 바꾼다. */
   const refreshTargets = async () => {
@@ -342,20 +387,24 @@ export function ResultsView({ token, scanLink = false }: {
   return (
     // 휴대폰(640px 미만)은 좌우 여백을 16px로 — 24px이면 375px에서 표(번호·이름·판정·상태)가 겨우 들어가, 재검사 행을
     // 펼치면 상태 칸이 가로 스크롤 뒤로 밀렸다(2026-10-12 점검). 표 칸 안쪽 여백도 같은 이유로 좁다.
-    <main className="mx-auto flex min-h-dvh max-w-4xl flex-col px-4 pb-6 pt-8 sm:px-6">
-      <div className="flex items-center gap-2">
-        <Blip variant="logo" className="h-8 w-8" />
-        <span className="text-sm font-bold text-ink-soft">KODYS 결과지</span>
-      </div>
+    <main className={teacher ? 'flex flex-col' : 'mx-auto flex min-h-dvh max-w-4xl flex-col px-4 pb-6 pt-8 sm:px-6'}>
+      {/* 선생님 페이지는 머리(로고·계정 버튼)를 페이지가 그린다 */}
+      {!teacher && (
+        <div className="flex items-center gap-2">
+          <Blip variant="logo" className="h-8 w-8" />
+          <span className="text-sm font-bold text-ink-soft">KODYS 결과지</span>
+        </div>
+      )}
       {err && (
         <p role="alert" className="mt-4 rounded-xl border border-rec/30 bg-rec/5 px-4 py-3 text-[13px] text-rec-deep">
           {err === 'other'
             ? '최신 결과를 불러오지 못했어요. 잠시 후 이 페이지를 새로고침해 주세요.'
-            : '링크가 만료됐어요. 검사 주소에서 학급 코드를 입력한 뒤 [결과지 받기]를 다시 눌러 주세요.'}
+            : teacher ? '로그인 시간이 지났어요. 다시 로그인해 주세요.' : '링크가 만료됐어요. 선생님 페이지에 로그인해 결과를 봐 주세요.'}
         </p>
       )}
       <h1 className="mt-5 text-xl font-bold">{cls.schoolName} {gradeClassLabel(cls.grade, cls.classNo)}</h1>
-      <p className="mt-1 text-sm text-ink-soft">담임 {cls.teacherName}{terms.length === 1 && ` · ${view.label}`}</p>
+      <p className="mt-1 text-sm text-ink-soft">{roleLabel(cls.role)} {cls.teacherName}{terms.length === 1 && ` · ${view.label}`}
+        {teacher && <> · <span className="whitespace-nowrap">학급 코드 <b className="tracking-wider text-ink" translate="no">{teacher.code}</b></span></>}</p>
       {/* 학기가 둘 이상일 때만 고른다 — 같은 학급 코드로 1·2학기를 검사한 반. 2학기 검사가 1학기의 재검사로 보이지 않게
           학기마다 따로 보인다(사용자 확정 2026-11-05). 누르는 범위는 위아래로 넓힌다(상태 탭과 같은 ::after) */}
       {terms.length > 1 && (
@@ -371,6 +420,55 @@ export function ResultsView({ token, scanLink = false }: {
         </div>
       )}
 
+      {teacher && (
+        <>
+          <TeacherSteps past={teacher.past}
+            counts={{ total: children.length, tested: summary.tested, unsubmitted: summary.unsubmitted, scanWait: summary.scanWait, scored: summary.scored, downloadable: summary.downloadable }}
+            onPrint={teacher.onPrint} onRun={teacher.onRun} onScan={() => scanOpenRef.current?.()}
+            onResult={() => setConfirmMode('all')} />
+          <div className="mt-9 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <div>
+              <h2 className="text-[17px] font-bold">학생별 결과</h2>
+              {/* 판정 인원만 — 검사·스캔 대기·채점 현황·미실시는 「검사 진행」이 말한다(담당자 요청 2026-11-29). 인원은 누르면 그 판정의
+                  학생만 남기는 버튼이다. 버튼 모양이어야 누를 수 있는 줄 알고 「전체」로 바로 돌아온다(사용자 확정 2026-11-29) */}
+              <div role="group" aria-label="판정으로 걸러 보기" className="mt-2 flex flex-wrap items-center gap-1.5">
+                {([[null, '전체', children.length, ''], ['risk', '위험', summary.risk, 'bg-rec'], ['caution', '주의', summary.caution, 'bg-amber'], ['good', '양호', summary.good, 'bg-mint']] as const).map(([v, label, n, dot]) => {
+                  const on = verdictPick === v
+                  return (
+                    <button key={label} type="button" aria-pressed={on} onClick={() => chooseVerdict(v)} disabled={v !== null && n === 0}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-bold transition disabled:cursor-default disabled:opacity-45 ${
+                        on ? 'bg-ink text-white' : 'border-[1.5px] border-line bg-white text-ink-soft enabled:hover:border-blue'}`}>
+                      {dot && <span aria-hidden className={`h-2 w-2 rounded-full ${dot}`} />}{label}
+                      <span className={`tabular-nums ${on ? 'text-white/80' : 'text-ink-mute'}`}>{n}명</span>
+                    </button>
+                  )
+                })}
+                {provisional && <span className="ml-1.5"><Badge tone="amber" size="sm">임시 기준 · 확정 전</Badge></span>}
+              </div>
+            </div>
+            {summary.tested > 0 && (
+              // 필터를 켰고 고른 장이 없으면 「위험 N명 결과지 받기」 — 걸러 본 학생을 하나씩 체크하지 않아도 된다
+              verdictPick && pickedCount === 0 ? (
+                <button type="button" onClick={() => { setPicked(new Set(shownIds)); setConfirmMode('picked') }} disabled={shownIds.length === 0 || downloading !== null}
+                  className="btn-ghost h-10 px-4 text-[14px]">
+                  {`${VERDICT_LABEL[verdictPick]} ${shownIds.length}명 결과지 받기`}
+                </button>
+              ) : (
+                <button type="button" onClick={() => setConfirmMode('picked')} disabled={pickedCount === 0 || downloading !== null}
+                  className="btn-ghost h-10 px-4 text-[14px]">
+                  {pickedCount === 0 ? '선택한 결과지 받기' : `선택한 ${pickedCount}장 받기`}
+                </button>
+              )
+            )}
+          </div>
+          {dlErr && <p role="alert" className="mt-2 text-sm text-rec-deep">{dlErr}</p>}
+          {/* 입구 카드 없이 — 3단계 버튼이 파일 선택을 연다. 대상이 없어도 붙여 둔다(확인 중에 목록이 바뀌어도 창이 닫히지 않게) */}
+          <ScanUpload token={token} sheetTag={sheetTag} targets={targets} onUploaded={() => void refetch()}
+            refreshTargets={refreshTargets} hideEntry openRef={scanOpenRef} />
+        </>
+      )}
+
+      {!teacher && (<>
       {/* 상단 요약 — 교사가 진짜 알고 싶은 것("누가 걸렸나")을 표를 훑기 전에 준다(사용자 확정 ④) */}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-soft">
         <span>검사 <b>{summary.tested}명</b></span>
@@ -384,21 +482,25 @@ export function ResultsView({ token, scanLink = false }: {
         {summary.untested > 0 && <span>· 미실시 {summary.untested}명</span>}
         {provisional && <Badge tone="amber" size="sm">임시 기준 · 확정 전</Badge>}
       </div>
+      </>)}
 
       {summary.tested === 0 ? (
         <>
-          <p className="card mt-6 p-8 text-center text-sm text-ink-mute">아직 검사한 학생이 없어요.</p>
+          <section className="card mt-6 overflow-hidden">
+            <p className="p-8 text-center text-sm text-ink-mute">아직 검사한 학생이 없어요.</p>
+            {addButton}
+          </section>
           {removedBlock && <section className="card mt-4 overflow-hidden">{removedBlock}</section>}
         </>
       ) : (
         <>
-          {summary.downloadable === 0 && (
+          {!teacher && summary.downloadable === 0 && (
             <p className="mt-4 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-[13px] text-amber">
               아직 채점된 학생이 없어요. 채점이 끝나면 이 페이지를 새로고침해 주세요.
             </p>
           )}
-          {/* 버튼은 확인 모달만 연다 — 눌렀다고 곧바로 받아지지 않는다(아래 ConfirmDialog). */}
-          <div className="mt-5 flex flex-wrap gap-2.5">
+          {/* 버튼은 확인 모달만 연다 — 눌렀다고 곧바로 받아지지 않는다(아래 ConfirmDialog). 선생님 페이지는 4단계와 위 받기 버튼이 맡는다 */}
+          {!teacher && <div className="mt-5 flex flex-wrap gap-2.5">
             <button type="button" onClick={() => setConfirmMode('all')} disabled={summary.downloadable === 0 || downloading !== null}
               className="btn-primary h-[46px] min-w-[12rem] flex-1">
               전체 PDF 다운로드 ({summary.downloadable}명)
@@ -407,13 +509,13 @@ export function ResultsView({ token, scanLink = false }: {
               className="btn-ghost h-[46px] min-w-[12rem] flex-1">
               {pickedCount === 0 ? '선택한 검사 다운로드' : `선택한 ${pickedCount}장 다운로드`}
             </button>
-          </div>
-          {dlErr && <p role="alert" className="mt-2 text-sm text-rec-deep">{dlErr}</p>}
+          </div>}
+          {!teacher && dlErr && <p role="alert" className="mt-2 text-sm text-rec-deep">{dlErr}</p>}
 
           {/* 스캔본 방식 검사가 있는 반만. 입구 카드는 올릴 수 있는 아이(스캔 대기·이미 올림)가 있을 때만 보인다 —
               조건을 여기서 걸면 확인 중에 다시 받은 목록에서 대상이 사라질 때 창이 통째로 닫힌다(고른 것이 사라진다). */}
           {/* 어느 학기를 보든 둔다 — 기록지는 학기와 무관하게 그 아이의 가장 최근 제출 검사에 붙는다(2026-11-07, app/api/results/[token]/scans) */}
-          {(hasScanAny || scanLink) && (
+          {!teacher && (hasScanAny || scanLink) && (
             <ScanUpload token={token} sheetTag={sheetTag} targets={targets} onUploaded={() => void refetch()}
               // 파일을 고르면 목록을 다시 받아 짝짓는다 — 열어 둔 지 오래된 탭은 그사이 제출·재검사된 아이를 모른다
               refreshTargets={refreshTargets} emptyNotice={scanLink} />
@@ -437,7 +539,7 @@ export function ResultsView({ token, scanLink = false }: {
                   </tr>
                 </thead>
                 <tbody>
-                  {children.map(c => {
+                  {shown.map(c => {
                     // 접힌 행은 대표 검사를 그린다(= 스캔본이 붙을 검사). 최신 세션을 그리면 1차 FAIL 뒤 2차를 중단한 아이가
                     // 표에서는 「미제출」·판정 「-」인데 요약·받는 결과지는 1차 FAIL이었다(2026-10-12 점검).
                     const rep = representativeSession(c)
@@ -539,6 +641,7 @@ export function ResultsView({ token, scanLink = false }: {
               </table>
             </div>
 
+            {addButton}
             {removedBlock}
 
             {/* 「표시 읽는 법」 범례는 두지 않는다 — 담당자 요청(2026-10-22, 사용자 전달) 원문 「담임교사가 기록지 다운 받으러 오는 페이지에
@@ -625,6 +728,10 @@ export function ResultsView({ token, scanLink = false }: {
       {/* 다운로드 중에는 화면 전체를 덮는다 — 버튼 글자만 바꾸면 눌린 줄 모르고 다시 누른다
           (다른 화면과 같은 공용 오버레이). */}
       <LoadingOverlay show={downloading !== null} />
+      {addOpen && (
+        <AddStudentDialog token={token} nextNo={nextNo} onClose={() => setAddOpen(false)}
+          onAdded={msg => { setAddOpen(false); setAddMsg(msg); void refetch() }} />
+      )}
     </main>
   )
 }
