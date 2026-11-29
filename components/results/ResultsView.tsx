@@ -373,12 +373,13 @@ export function ResultsView({ token, scanLink = false }: {
 
       {/* 상단 요약 — 교사가 진짜 알고 싶은 것("누가 걸렸나")을 표를 훑기 전에 준다(사용자 확정 ④) */}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-soft">
-        <span>검사 <b>{summary.tested}</b>명</span>
-        <span>· 채점 완료 <b>{summary.scored}</b>명</span>
-        <span>· <b className="text-rec-deep">위험 {summary.risk}</b>명</span>
-        <span>· <b className="text-amber">주의 {summary.caution}</b>명</span>
+        <span>검사 <b>{summary.tested}명</b></span>
+        <span>· 채점 완료 <b>{summary.scored}명</b></span>
+        <span>· <b className="text-rec-deep">위험 {summary.risk}명</b></span>
+        <span>· <b className="text-amber">주의 {summary.caution}명</b></span>
         {summary.scoring > 0 && <span>· 채점 중 {summary.scoring}명</span>}
-        {summary.scanWait > 0 && <span className="font-bold text-amber">· 스캔 대기 {summary.scanWait}명</span>}
+        {/* 굵기와 색은 「명」까지 칠하고 앞의 「·」는 칠하지 않는다 — 칸마다 칠한 범위가 달라 어색했다(사용자 지적 2026-11-29) */}
+        {summary.scanWait > 0 && <span>· <b className="text-amber">스캔 대기 {summary.scanWait}명</b></span>}
         {summary.unsubmitted > 0 && <span>· 미제출 {summary.unsubmitted}명</span>}
         {summary.untested > 0 && <span>· 미실시 {summary.untested}명</span>}
         {provisional && <Badge tone="amber" size="sm">임시 기준 · 확정 전</Badge>}
