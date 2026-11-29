@@ -28,6 +28,10 @@ export interface ClassCodeItem {
   apply_seq: number
   /** 학년도(3월 시작) — 중복 신청 경고는 같은 학년도끼리만 본다 */
   school_year: number
+  /** 신청한 선생님의 역할 — homeroom 담임, basic 기초학습 담당(migration 013) */
+  applicant_role: 'homeroom' | 'basic'
+  /** 한 신청서로 함께 들어온 학급 묶음. null = 혼자 들어온 학급 */
+  apply_batch: string | null
   /** 이 코드로 만들어진 세션 수 — 0일 때만 삭제 버튼을 낸다(pending은 예외, 아직 검사 전이다) */
   session_count: number
   /** 신청 명단 인원 수. **실명은 목록에 실리지 않는다** — 수만 센다(PII) */

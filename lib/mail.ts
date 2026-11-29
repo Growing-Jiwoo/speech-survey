@@ -4,6 +4,7 @@
 // 이 앱이 보내는 메일은 세 종류다:
 //  ① 새 신청 알림 → 관리자        ② 승인·학급 코드 안내 → 교사
 //  ③ 결과지 링크 → 교사(학급 코드에 등록된 주소로만)
+//  ④ 선생님 페이지 비밀번호 정하기 링크 → 교사(학급에 등록된 주소로만)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
 import { RESULTS_GUIDE_LINES, SCAN_GUIDE_TITLE, classPhrase, gradeClassLabel, scanGuideLines, writingNoticeLead, type WritingNotice } from './format'
@@ -101,6 +102,7 @@ const FOOTER = {
   applied: '이 메일은 신청하신 주소로 발송됐습니다.',
   teacher: '이 메일은 학급에 등록된 담임 선생님 주소로 발송됐습니다.',
   admin: '이 메일은 관리자 알림 주소로 발송됐습니다.',
+  account: '이 메일은 학급에 등록된 선생님 주소로 발송됐습니다.',
 } as const
 
 /** 메일 골격 — 이름표(누가 보낸 메일인지)를 위에 두고 본문을 감싼다. 교사가 받은 편지함에서
@@ -235,5 +237,32 @@ export function resultsLinkMail(v: {
         이 링크는 <b>14일</b> 동안 유효해요. 지나면 검사 주소에서 ${scan ? '[쓰기 스캔본 올리기]' : '[결과지 받기]'}를 다시 눌러 주세요.<br>
         ${scan ? '같은 화면에서 결과지도 받으실 수 있어요.' : '채점이 진행되면 같은 링크를 새로고침하면 반영돼요.'}<br>
         링크가 열리지 않으면 담당자에게 문의해 주세요.</p>`, FOOTER.teacher),
+  }
+}
+
+/** ④ 선생님 페이지 [비밀번호 정하기] 링크 — 로그인 화면의 「처음 오셨거나 비밀번호를 잊으셨나요?」(체크리스트 3.6·3.9).
+ *  임시 비밀번호를 보내지 않고 선생님이 직접 정하게 한다 — 메일에 비밀번호가 남지 않는다(담당자 확인 2026-11-29).
+ *  처음(setup)은 7일, 찾기(reset)는 30분, 한 번 쓰면 끝난다(사용자 확정 2026-11-29). 주소는 학급에 등록된 이메일로만 간다. */
+export function teacherLinkMail(v: { url: string; purpose: 'setup' | 'reset' }): Mail {
+  const setup = v.purpose === 'setup'
+  return {
+    to: '',
+    subject: `[읽기 선별검사] 선생님 페이지 비밀번호 ${setup ? '정하기' : '다시 정하기'}`,
+    html: WRAP(`
+      <p style="margin:0 0 6px">선생님, 안녕하세요.</p>
+      <p style="margin:0 0 20px">${setup
+        ? '선생님 페이지에 들어갈 비밀번호를 정해 주세요. 아이디는 이 메일 주소예요.'
+        : '선생님 페이지 비밀번호를 다시 정하실 수 있어요. 아이디는 이 메일 주소예요.'}</p>
+      <p style="margin:0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.url)}"
+        style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:12px 20px;
+        display:inline-block;font-weight:700;font-size:14px">비밀번호 정하기</a></p>
+      <p style="margin:14px 0 0;font-size:13px;color:${C.mute};word-break:break-all">
+        버튼이 열리지 않으면 이 주소를 복사해 주세요:<br>
+        <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.url)}" style="color:${C.blue}">${escapeHtml(v.url)}</a></p>
+      <p style="margin:24px 0 0;padding:12px 14px;background:${C.well};border:1px solid ${C.line};
+        border-radius:10px;font-size:13px;color:${C.soft};line-height:1.7">
+        이 링크는 <b>${setup ? '7일' : '30분'}</b> 동안, 한 번만 쓸 수 있어요. 지나면 선생님 페이지 로그인 화면에서
+        「처음 오셨거나 비밀번호를 잊으셨나요?」를 눌러 다시 받아 주세요.<br>
+        직접 요청하지 않으셨다면 이 메일은 지워 주세요.</p>`, FOOTER.account),
   }
 }

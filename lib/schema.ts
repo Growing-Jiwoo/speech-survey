@@ -51,14 +51,15 @@ const optionalPhone = z.string().max(60).default('')
   .refine(s => s === '' || PHONE_RE.test(s), '전화번호 형식이 올바르지 않아요.')
   .transform(s => s.replace(/-/g, ''))
 const optionalEmail = z.string().max(60).default('')
-  .transform(s => s.trim())
+  .transform(s => s.trim().toLowerCase())
   .refine(s => s === '' || EMAIL_RE.test(s), '이메일 형식이 올바르지 않아요.')
 
 /** 필수 이메일 + trim. 엑셀·메일 클라이언트에서 그대로 붙여넣으면 앞뒤 공백이 따라오기 쉬운데
  *  EMAIL_RE는 완전 앵커라 trim 없이는 그 공백만으로 거부된다 — applySchema에서 이메일은
- *  승인 코드를 받는 유일한 경로라 이 오탐이 특히 치명적이라 별도로 둔다. */
+ *  승인 코드를 받는 유일한 경로라 이 오탐이 특히 치명적이라 별도로 둔다.
+ *  소문자로 맞춘다 — 이 이메일이 선생님 페이지 로그인 아이디다(migration 013, 대소문자만 다른 같은 메일이 계정 둘로 갈리지 않게). */
 const requiredEmail = z.string().max(60)
-  .transform(s => s.trim())
+  .transform(s => s.trim().toLowerCase())
   .pipe(z.string().regex(EMAIL_RE, '이메일 형식이 올바르지 않아요.'))
 
 /** 문자열 정규화: trim + 연속 공백 1칸 (기존 라우트 cleanStr와 동일 규칙). */
@@ -201,3 +202,23 @@ export const verifyCodeSchema = z.object({ code: classCodeSchema, childNo: child
  *  2026-10-22. 없으면 결과지 — 옛 화면)만 받는다. 이메일은 받지 않는다 — 요청자가 주소를 정할 수 있으면 코드가 곧 결과지
  *  열쇠가 된다(스펙 2026-09-22 「왜 매직링크인가」). */
 export const resultsRequestSchema = z.object({ code: classCodeSchema, purpose: z.enum(['results', 'scan']).default('results') })
+
+// ---------- 선생님 페이지 (체크리스트 3단계) ----------
+
+/** 비밀번호 규칙 — 8자 이상(사용자 확정 2026-11-27, 담당자에게 보낸 자료 2쪽). 상한은 해시 비용을 묶는 선이다 */
+export const TEACHER_PW_MIN = 8
+const newTeacherPassword = z.string()
+  .min(TEACHER_PW_MIN, `비밀번호는 ${TEACHER_PW_MIN}자 이상으로 정해 주세요.`).max(128, '비밀번호가 너무 길어요.')
+/** 로그인 아이디 = 신청할 때 적은 이메일(소문자) */
+const teacherEmailSchema = requiredEmail
+
+export const teacherLoginSchema = z.object({ email: teacherEmailSchema, password: z.string().min(1).max(128) })
+export const teacherLinkRequestSchema = z.object({ email: teacherEmailSchema })
+/** 링크 토큰은 32바이트 base64url(43자) — lib/teacher `newLinkToken` */
+export const TEACHER_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
+export const teacherSetPasswordSchema = z.object({ token: z.string().regex(TEACHER_LINK_TOKEN_RE), password: newTeacherPassword })
+export const teacherChangePasswordSchema = z.object({ current: z.string().min(1).max(128), password: newTeacherPassword })
+
+/** 선생님 페이지 [학생 추가] 바디(`POST /api/results/<토큰>/roster`, 체크리스트 3.14 — 담당자 요청 2026-11-29). 법정대리인 동의 확인은
+ *  필수다 — 신청 때 함께 올라온 아이와 같은 근거를 이 아이도 갖게(검사 중 「명단에 추가」와 같은 규칙, migration 009 consented_at). */
+export const rosterAddSchema = z.object({ add: rosterChildSchema, consent: z.literal(true) })
