@@ -2,10 +2,11 @@
 // 「처음 오셨거나 비밀번호를 잊으셨나요?」는 같은 화면에서 이메일만 받아 [비밀번호 정하기] 링크를 보낸다 — 이미 승인된 반의 선생님도
 // 이 길로 처음 들어온다(일괄 발송 안 함, 담당자 확인 2026-11-29). 보냈다는 안내는 등록 여부와 상관없이 같다(서버도 같은 응답).
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
-import { postJson } from '@/lib/http'
-import { inputCls, labelCls, TeacherShell } from './ui'
+import { Spinner } from '@/components/Spinner'
+import { postJson, requestJson } from '@/lib/http'
+import { HangulHint, inputCls, labelCls, ShowPassword, TeacherShell } from './ui'
 
 export function TeacherLogin() {
   const [mode, setMode] = useState<'login' | 'link'>('login')
@@ -14,6 +15,14 @@ export function TeacherLogin() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [sent, setSent] = useState(false)
+  const [showPw, setShowPw] = useState(false)
+  /** 이미 로그인돼 있는지 묻는 중 — 즐겨찾기로 로그인 화면을 연 선생님은 다시 치지 않고 바로 들어간다 */
+  const [checking, setChecking] = useState(true)
+  useEffect(() => {
+    void requestJson('/api/teacher/classes', { method: 'GET' }).then(r => {
+      if (r.ok) location.replace('/teacher'); else setChecking(false)
+    })
+  }, [])
 
   async function login(e: React.FormEvent) {
     e.preventDefault()
@@ -35,6 +44,8 @@ export function TeacherLogin() {
     if (r.ok) setSent(true); else setErr(r.error)
   }
 
+  if (checking) return <main className="flex min-h-dvh items-center justify-center"><Spinner className="h-8 w-8 text-blue" /></main>
+
   if (mode === 'link') return (
     <TeacherShell title="비밀번호 정하기" lead="신청할 때 적으신 이메일로 비밀번호를 정하는 링크를 보내 드려요.">
       {sent ? (
@@ -42,7 +53,9 @@ export function TeacherLogin() {
           <p className="text-[15px] font-bold">메일을 보냈어요</p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
             등록된 이메일이면 몇 분 안에 <b className="text-ink">[비밀번호 정하기]</b> 메일이 와요.<br />
-            받은 편지함에 없으면 스팸함도 확인해 주세요.
+            받은 편지함에 없으면 스팸함도 확인해 주세요.<br />
+            {/* 신청만 하고 승인 전이면 등록된 반이 없어 메일이 가지 않는다 — 그 까닭을 말해 둔다 */}
+            <span className="text-ink-mute">신청이 승인되기 전에는 메일이 가지 않아요.</span>
           </p>
           <button type="button" onClick={() => { setMode('login'); setSent(false); setErr('') }} className="btn-outline mt-5 h-[46px] w-full">로그인으로 돌아가기</button>
         </section>
@@ -51,6 +64,7 @@ export function TeacherLogin() {
           <label className={labelCls} htmlFor="t-email">이메일</label>
           <input id="t-email" type="email" autoComplete="email" spellCheck={false} value={email} onChange={e => setEmail(e.target.value)}
             disabled={busy} className={inputCls} />
+          <HangulHint value={email} />
           {err && <p role="alert" className="mt-2 text-sm text-rec-deep">{err}</p>}
           <button type="submit" disabled={busy} className="cta mt-5">링크 받기</button>
           <button type="button" onClick={() => { setMode('login'); setErr('') }} className="mt-3 w-full text-center text-[13px] font-bold text-ink-soft">로그인으로 돌아가기</button>
@@ -66,9 +80,12 @@ export function TeacherLogin() {
         <label className={labelCls} htmlFor="t-email">이메일</label>
         <input id="t-email" type="email" name="email" autoComplete="username" spellCheck={false} value={email}
           onChange={e => setEmail(e.target.value)} disabled={busy} className={inputCls} />
+        <HangulHint value={email} />
         <label className={`${labelCls} mt-4`} htmlFor="t-pw">비밀번호</label>
-        <input id="t-pw" type="password" name="password" autoComplete="current-password" value={pw}
+        <input id="t-pw" type={showPw ? 'text' : 'password'} name="password" autoComplete="current-password" value={pw}
           onChange={e => setPw(e.target.value)} disabled={busy} className={inputCls} />
+        <HangulHint value={pw} />
+        <ShowPassword on={showPw} onChange={setShowPw} />
         {err && <p role="alert" className="mt-2 text-sm text-rec-deep">{err}</p>}
         <button type="submit" disabled={busy} className="cta mt-5">들어가기</button>
         <div className="mt-4 text-center">

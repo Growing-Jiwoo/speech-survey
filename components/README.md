@@ -2,7 +2,7 @@
 
 루트에는 화면을 가리지 않는 **공용 컴포넌트**, 하위 폴더에 도메인별 컴포넌트를 둔다
 (`survey/` 참여자 검사 화면, `admin/` 관리자 화면, `apply/` 교사 신청 화면, `results/` 교사 결과지
-화면, `start/` 시작 화면의 교사용 블록). 로직은 넣지 않는다 — 계산·검증은 `lib/`,
+화면, `teacher/` 선생님 페이지, `start/` 쓰기 기록지 인쇄). 로직은 넣지 않는다 — 계산·검증은 `lib/`,
 데이터 로딩은 `hooks/`.
 
 ## 공용
@@ -30,9 +30,10 @@
 |---|---|
 | `survey/` | 참여자(아동) 검사 화면 — [survey/README.md](survey/README.md) |
 | `admin/` | 관리자(채점자) 화면 — [admin/README.md](admin/README.md) |
-| `apply/` | 교사 신청 화면(`/apply`) — [apply/README.md](apply/README.md). `RosterEditor.tsx`(명단 업로드·고정 4칸 표) 하나뿐 |
-| `results/` | 교사 결과지 화면(`/results/[token]`) — [results/README.md](results/README.md). `ResultsView.tsx`와 쓰기 스캔본 올리기(`ScanUpload.tsx`) |
-| `start/` | 시작 화면(`app/page.tsx`)의 교사용 블록 — 쓰기 기록지 인쇄 · [쓰기 스캔본 올리기]·[결과지 받기] 메일 링크 — [start/README.md](start/README.md) |
+| `apply/` | 교사 신청 화면(`/apply`) — [apply/README.md](apply/README.md). `RosterEditor.tsx`(명단 업로드·고정 4칸 표)와 기초학습 담당의 여러 반 명단 `BatchRoster.tsx` |
+| `results/` | 교사 결과지 화면(`/results/[token]`, 선생님 페이지에서는 선생님 모드) — [results/README.md](results/README.md). `ResultsView.tsx`, 쓰기 스캔본 올리기(`ScanUpload.tsx`), 「검사 진행」 네 단계(`TeacherSteps.tsx`), [학생 추가](`AddStudentDialog.tsx`) |
+| `teacher/` | 선생님 페이지(`/teacher`, 로그인, 비밀번호) — [teacher/README.md](teacher/README.md) |
+| `start/` | 쓰기 기록지 인쇄 창과 기록지 — 선생님 페이지 [기록지 인쇄]가 쓴다(이름은 예전 시작 화면 교사용 블록에서 왔다) — [start/README.md](start/README.md) |
 
 ## 스타일 관례
 

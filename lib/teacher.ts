@@ -20,15 +20,15 @@ function cookieOf(req: Request, name: string): string | null {
   return null
 }
 
-/** 로그인한 선생님 계정. 출입증이 없거나 만료·변조됐거나, 그사이 비밀번호가 바뀌었으면(버전이 다르면) null */
-export async function currentTeacher(req: Request): Promise<TeacherAccountRow | null> {
+/** 로그인한 선생님 계정과 출입증 만료 시각(ms). 출입증이 없거나 만료·변조됐거나, 그사이 비밀번호가 바뀌었으면(버전이 다르면) null */
+export async function currentTeacher(req: Request): Promise<(TeacherAccountRow & { exp: number }) | null> {
   const raw = cookieOf(req, TEACHER_COOKIE)
   if (!raw) return null
   const t = await verifyTeacherToken(raw, env('SESSION_SECRET'))
   if (!t) return null
   const acc = await findTeacherAccount(t.email)
   if (!acc?.password_hash || acc.password_ver !== t.ver) return null
-  return acc
+  return { ...acc, exp: t.exp }
 }
 
 /** 출입증 쿠키를 싣는다 — 관리자 쿠키와 같은 속성(httpOnly·lax·프로덕션 secure), 수명은 토큰 TTL 하나로 */

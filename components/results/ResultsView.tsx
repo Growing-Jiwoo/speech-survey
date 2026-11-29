@@ -24,7 +24,7 @@ import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
 // 폴더만 admin일 뿐 범용 컴포넌트다(관리자 전용 데이터를 알지 않는다).
 import { useFileDropGuard } from '@/hooks/useFileDropGuard'
-import { gradeClassLabel, roleLabel } from '@/lib/format'
+import { gradeClassLabel, roleLabel, TEACHER_EXPIRED } from '@/lib/format'
 import { dispositionFilename, saveBlobAs } from '@/lib/download'
 import { requestJson } from '@/lib/http'
 import {
@@ -35,7 +35,7 @@ import {
 import { FLUENCY_UNIT, VERDICT_LABEL, fluencyLabel, type CountTaskKey, type TaskKey, type Verdict } from '@/lib/scoring'
 import { VerdictBadge } from '@/components/VerdictBadge'
 import { AddStudentDialog } from './AddStudentDialog'
-import { ScanUpload } from './ScanUpload'
+import { ScanUpload, type ScanOpener } from './ScanUpload'
 import { TeacherSteps } from './TeacherSteps'
 
 interface Payload {
@@ -186,8 +186,9 @@ export function ResultsView({ token, scanLink = false, teacher }: {
   const [verdictPick, setVerdictPick] = useState<Verdict | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [addMsg, setAddMsg] = useState('')
-  /** 3단계 [스캔본 올리기]가 ScanUpload의 파일 선택을 연다 */
-  const scanOpenRef = useRef<(() => void) | null>(null)
+  /** 3단계 [스캔본 올리기]가 ScanUpload의 파일 선택을 열고, 「검사 진행」 카드에 떨어뜨린 파일을 넘긴다 */
+  const scanOpenRef = useRef<ScanOpener | null>(null)
+  const [scanDrag, setScanDrag] = useState(false)
   // 스캔 카드 밖(카드가 없는 반이면 화면 어디든)에 파일을 떨어뜨리면 브라우저가 그 파일을 열어 결과지 화면을
   // 떠난다 — 확인 중이던 스캔본 창도 함께 사라진다. 카드 유무와 무관하게 이 화면 전체에서 막는다(2026-10-12 점검).
   useFileDropGuard()
@@ -251,7 +252,7 @@ export function ResultsView({ token, scanLink = false, teacher }: {
       const res = await fetch(`/api/results/${token}/sheets.pdf${qs}`)
       if (!res.ok) {
         const j = await res.json().catch(() => ({})) as { error?: string }
-        setDlErr(j.error ?? '결과지를 만들지 못했어요. 다시 시도해 주세요.'); return
+        setDlErr(res.status === 401 && teacher ? TEACHER_EXPIRED : j.error ?? '결과지를 만들지 못했어요. 다시 시도해 주세요.'); return
       }
       // 저장은 관리자 결과보고서와 같은 함수다(lib/download — URL 해제 시점·아이패드 Safari 처리가 거기 있다)
       saveBlobAs(await res.blob(), dispositionFilename(res.headers.get('content-disposition'), 'results.pdf'))
@@ -274,7 +275,7 @@ export function ResultsView({ token, scanLink = false, teacher }: {
     if (removed && !window.confirm(`${childNo}번 ${name} 학생을 명단에서 뺄까요?\n검사 기록은 그대로 남고, 아래 「명단에서 뺀 학생」에서 되살릴 수 있어요.`)) return
     setRosterBusy(childNo); setRosterErr('')
     const r = await requestJson(`/api/results/${token}/roster`, { body: { childNo, removed } })
-    if (!r.ok) setRosterErr(r.error)
+    if (!r.ok) setRosterErr(r.status === 401 && teacher ? TEACHER_EXPIRED : r.error)
     else {
       if (removed) {
         // 고른 검사는 학기를 바꾸면 비지만, 뺀 아이의 검사는 어느 학기에 있든 지운다
@@ -399,7 +400,11 @@ export function ResultsView({ token, scanLink = false, teacher }: {
         <p role="alert" className="mt-4 rounded-xl border border-rec/30 bg-rec/5 px-4 py-3 text-[13px] text-rec-deep">
           {err === 'other'
             ? '최신 결과를 불러오지 못했어요. 잠시 후 이 페이지를 새로고침해 주세요.'
-            : teacher ? '로그인 시간이 지났어요. 다시 로그인해 주세요.' : '링크가 만료됐어요. 선생님 페이지에 로그인해 결과를 봐 주세요.'}
+            : teacher ? TEACHER_EXPIRED : '링크가 만료됐어요. 선생님 페이지에 로그인해 결과를 봐 주세요.'}
+          {/* 선생님 페이지는 로그인 3시간이 지나면 토큰도 끝난다 — 바로 다시 들어갈 길을 붙인다 */}
+          {err !== 'other' && (
+            <Link href="/teacher/login" replace className="ml-2 font-bold underline underline-offset-2">{teacher ? '다시 로그인' : '선생님 페이지로'}</Link>
+          )}
         </p>
       )}
       <h1 className="mt-5 text-xl font-bold">{cls.schoolName} {gradeClassLabel(cls.grade, cls.classNo)}</h1>
@@ -422,10 +427,16 @@ export function ResultsView({ token, scanLink = false, teacher }: {
 
       {teacher && (
         <>
-          <TeacherSteps past={teacher.past}
-            counts={{ total: children.length, tested: summary.tested, unsubmitted: summary.unsubmitted, scanWait: summary.scanWait, scored: summary.scored, downloadable: summary.downloadable }}
-            onPrint={teacher.onPrint} onRun={teacher.onRun} onScan={() => scanOpenRef.current?.()}
-            onResult={() => setConfirmMode('all')} />
+          {/* 스캔 파일을 탐색기에서 이 카드로 끌어다 놓아도 된다 — 종전 결과지 화면의 스캔 카드가 받던 길(올릴 아이가 있을 때만) */}
+          <div className={`rounded-[20px] transition ${scanDrag ? 'ring-2 ring-blue' : ''}`}
+            onDragOver={e => { if (summary.scanWait > 0 && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setScanDrag(true) } }}
+            onDragLeave={() => setScanDrag(false)}
+            onDrop={e => { if (summary.scanWait > 0) { e.preventDefault(); setScanDrag(false); scanOpenRef.current?.drop([...e.dataTransfer.files]) } }}>
+            <TeacherSteps past={teacher.past}
+              counts={{ total: children.length, tested: summary.tested, unsubmitted: summary.unsubmitted, scanWait: summary.scanWait, scored: summary.scored, downloadable: summary.downloadable }}
+              onPrint={teacher.onPrint} onRun={teacher.onRun} onScan={() => scanOpenRef.current?.open()}
+              onResult={() => setConfirmMode('all')} />
+          </div>
           <div className="mt-9 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div>
               <h2 className="text-[17px] font-bold">학생별 결과</h2>

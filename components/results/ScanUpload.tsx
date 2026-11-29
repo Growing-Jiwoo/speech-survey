@@ -45,6 +45,9 @@ const SKIP_REASON: Record<Exclude<PageProblem, 'unreadable' | 'duplicate' | 'ret
 const monthDay = (iso: string) =>
   new Date(iso).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
 
+/** 선생님 페이지가 바깥에서 부르는 두 길 */
+export interface ScanOpener { open: () => void; drop: (files: File[]) => void }
+
 export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTargets, emptyNotice = false, hideEntry = false, openRef }: {
   token: string
   /** 이 반의 기록지 QR 반 표시 */
@@ -59,8 +62,8 @@ export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTarget
   emptyNotice?: boolean
   /** 입구 카드를 그리지 않는다 — 선생님 페이지는 「검사 진행」 3단계 [스캔본 올리기]가 파일 선택을 연다(체크리스트 3.0·3.12) */
   hideEntry?: boolean
-  /** 바깥 버튼이 파일 선택을 여는 함수를 여기서 받는다(hideEntry와 함께) */
-  openRef?: React.RefObject<(() => void) | null>
+  /** 바깥 버튼이 파일 선택을 열고(open), 바깥 상자에 떨어뜨린 파일을 넘기는(drop) 함수를 여기서 받는다(hideEntry와 함께) */
+  openRef?: React.RefObject<ScanOpener | null>
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [phase, setPhase] = useState<Phase | null>(null)
@@ -270,12 +273,15 @@ export function ScanUpload({ token, sheetTag, targets, onUploaded, refreshTarget
     return () => { document.body.style.overflow = prev }
   }, [open])
 
-  // 바깥 버튼(선생님 페이지 3단계)이 파일 선택을 열게 한다 — 읽는 중·올리는 중에는 열지 않는다(입구 버튼과 같은 규칙)
+  // 바깥 버튼(선생님 페이지 3단계)이 파일 선택을 열고, 바깥 상자에 떨어뜨린 파일을 받게 한다 — 읽는 중·올리는 중에는 받지 않는다(입구와 같은 규칙)
   useEffect(() => {
     if (!openRef) return
-    openRef.current = () => { if (!busy) inputRef.current?.click() }
+    openRef.current = {
+      open: () => { if (!busy) inputRef.current?.click() },
+      drop: files => { if (!busy && files.length > 0) void start(files) },
+    }
     return () => { openRef.current = null }
-  }, [openRef, busy])
+  })  // 렌더마다 — start가 매번 새로 만들어지는 함수라 가장 최근 것을 걸어 둔다
 
   return (
     <>

@@ -139,6 +139,9 @@ export function termOf(iso: string): Term {
  *  「담임」이라고 쓰면 틀린 말이다(담당자 요청 2026-11-29 — 기초학습 담당이 여러 반을 신청한다) */
 export const roleLabel = (role: 'homeroom' | 'basic' | undefined) => (role === 'basic' ? '기초학습 담당' : '담임')
 
+/** 선생님 페이지에서 결과지 토큰이 끝났을 때(로그인 3시간) — 라우트 문구 「링크가 만료됐거나…」는 메일 링크 기준이라 바꿔 보인다 */
+export const TEACHER_EXPIRED = '로그인 시간이 지났어요. 다시 로그인해 주세요.'
+
 export const PAST_YEAR_MSG = '지난 학년도 학급 코드예요. 새 학년도 검사는 다시 신청해 주세요.'
 export const pastSchoolYear = (schoolYear: number, nowIso = new Date().toISOString()) => schoolYear < termOf(nowIso).year
 

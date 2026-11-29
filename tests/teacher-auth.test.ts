@@ -58,7 +58,7 @@ describe('출입증 분리 — 같은 키로 만든 토큰끼리 서로 통과�
     const t = await createTeacherToken(EMAIL, 1, 'secret')
     expect(await verifyToken(t, 'secret')).toBe(false)
     expect(await verifyResultsToken(t, 'secret')).toBeNull()
-    expect(await verifyTeacherToken(t, 'secret')).toEqual({ email: EMAIL, ver: 1 })
+    expect(await verifyTeacherToken(t, 'secret')).toMatchObject({ email: EMAIL, ver: 1 })
   })
   it('관리자 쿠키·결과지 토큰은 선생님 출입증으로 통과하지 못한다', async () => {
     expect(await verifyTeacherToken(await createToken('secret'), 'secret')).toBeNull()
@@ -76,7 +76,7 @@ describe('POST /api/teacher/login', () => {
   it('맞으면 200과 출입증 쿠키, 잠금 키는 이메일+IP', async () => {
     const res = await LOGIN(post('/api/teacher/login', { email: ' Kim@School.kr ', password: PW }, { 'x-real-ip': '1.2.3.4' }))
     expect(res.status).toBe(200)
-    expect(await verifyTeacherToken(cookieFrom(res), 'secret')).toEqual({ email: EMAIL, ver: 1 })
+    expect(await verifyTeacherToken(cookieFrom(res), 'secret')).toMatchObject({ email: EMAIL, ver: 1 })
     expect(db.findTeacherAccount).toHaveBeenCalledWith(EMAIL)  // 소문자로 찾는다
     expect(db.clearLoginFailures).toHaveBeenCalledWith(`teacher:${EMAIL}|1.2.3.4`)
   })
@@ -139,7 +139,7 @@ describe('/api/teacher/password — 링크로 비밀번호 정하기', () => {
     vi.mocked(db.consumeTeacherLink).mockResolvedValue(EMAIL)
     const res = await SET_PW(post('/api/teacher/password', { token: T, password: 'new-password' }))
     expect(res.status).toBe(200)
-    expect(await verifyTeacherToken(cookieFrom(res), 'secret')).toEqual({ email: EMAIL, ver: 1 })
+    expect(await verifyTeacherToken(cookieFrom(res), 'secret')).toMatchObject({ email: EMAIL, ver: 1 })
   })
   it('쓴 링크·만료 링크는 410, 짧은 비밀번호는 400', async () => {
     vi.mocked(db.consumeTeacherLink).mockResolvedValue(null)
@@ -160,6 +160,12 @@ describe('출입증이 있어야 하는 라우트', () => {
     expect(j.classes[0]).toMatchObject({ code: 'K7M2P9', past: false, role: 'homeroom' })
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
+  it('반의 결과지 토큰은 출입증이 끝나는 시각에 함께 끝난다 — 로그아웃 뒤 화면에 남은 토큰이 살지 않게', async () => {
+    const cookie = `${TEACHER_COOKIE}=${await createTeacherToken(EMAIL, 1, 'secret', 60_000)}`  // 1분 남은 출입증
+    const j = await (await CLASSES(new Request('http://x/api/teacher/classes', { headers: { cookie } }))).json()
+    const exp = Number(j.classes[0].token.split('.')[1])
+    expect(exp - Date.now()).toBeLessThanOrEqual(60_000)
+  })
   it('비밀번호를 바꾼 뒤의 옛 출입증은 401(버전이 다르다)', async () => {
     vi.mocked(db.findTeacherAccount).mockResolvedValue({ email: EMAIL, password_hash: HASH, password_ver: 2 })
     expect((await CLASSES(new Request('http://x/api/teacher/classes', { headers: await withCookie(1) }))).status).toBe(401)
@@ -173,6 +179,6 @@ describe('출입증이 있어야 하는 라우트', () => {
     const ok = await CHANGE_PW(new Request('http://x/api/teacher/password/change', {
       method: 'POST', headers: await withCookie(), body: JSON.stringify({ current: PW, password: 'brand-new-pw' }) }))
     expect(ok.status).toBe(200)
-    expect(await verifyTeacherToken(cookieFrom(ok), 'secret')).toEqual({ email: EMAIL, ver: 2 })
+    expect(await verifyTeacherToken(cookieFrom(ok), 'secret')).toMatchObject({ email: EMAIL, ver: 2 })
   })
 })

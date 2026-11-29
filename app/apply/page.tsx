@@ -93,6 +93,7 @@ export default function ApplyPage() {
       {/* 종전은 「접수됐어요」(해요체)와 「보내드립니다」(합니다체)가 한 화면에 섞여 있었다. */}
       <p className="mt-3 text-center text-sm leading-relaxed text-ink-soft">
         담당자가 명단을 확인한 뒤 {basic ? '반마다 학급 코드를' : '학급 코드를'} 보내드려요.<br />
+        처음 신청하셨다면 선생님 페이지 비밀번호를 정하는 링크도 함께 보내드려요.<br />
         <b className="text-ink">{cleanEmail}</b> 메일함을 확인해 주세요.
       </p>
       <p className="mt-6 text-center text-[12px] leading-relaxed text-ink-mute">

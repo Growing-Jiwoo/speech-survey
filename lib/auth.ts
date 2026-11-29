@@ -124,13 +124,13 @@ export async function createTeacherToken(email: string, ver: number, secret: str
   return `${body}.${await hmacHex(`teacher:${body}`, secret)}`
 }
 
-/** 검증 통과 시 { email, ver }, 아니면 null(만료·변조·형식 오류를 구분하지 않는다) */
-export async function verifyTeacherToken(token: string, secret: string): Promise<{ email: string; ver: number } | null> {
+/** 검증 통과 시 { email, ver, exp }, 아니면 null(만료·변조·형식 오류를 구분하지 않는다). exp는 만료 시각(ms) */
+export async function verifyTeacherToken(token: string, secret: string): Promise<{ email: string; ver: number; exp: number } | null> {
   const parts = token.split('.')
   if (parts.length !== 4) return null
   const [eh, ver, exp, sig] = parts
   if (!/^(?:[0-9a-f]{2})+$/.test(eh) || !/^\d+$/.test(ver) || !sig) return null
   if (!(Number(exp) >= Date.now())) return null // NaN 포함 거부
   if (!timingSafeEqualHex(await hmacHex(`teacher:${eh}.${ver}.${exp}`, secret), sig)) return null
-  return { email: fromHex(eh), ver: Number(ver) }
+  return { email: fromHex(eh), ver: Number(ver), exp: Number(exp) }
 }

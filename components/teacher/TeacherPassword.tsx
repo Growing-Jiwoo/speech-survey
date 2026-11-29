@@ -8,7 +8,7 @@ import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
 import { postJson, requestJson } from '@/lib/http'
 import { TEACHER_PW_MIN } from '@/lib/schema'
-import { inputCls, labelCls, TeacherShell } from './ui'
+import { HangulHint, inputCls, labelCls, ShowPassword, TeacherShell } from './ui'
 
 type Link_ = { email: string; purpose: 'setup' | 'reset' }
 
@@ -22,6 +22,8 @@ export function TeacherPassword() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState(false)
+  const [showPw, setShowPw] = useState(false)
+  const pwType = showPw ? 'text' : 'password'
 
   useEffect(() => {
     const t = new URLSearchParams(location.search).get('t')
@@ -46,6 +48,8 @@ export function TeacherPassword() {
       if (token) { location.replace('/teacher'); return }
       setBusy(false); setDone(true); return
     }
+    // 바꾸기 화면을 로그인 없이(또는 3시간이 지나) 열었다 — 로그인부터
+    if (!token && r.status === 401) { location.replace('/teacher/login'); return }
     setBusy(false); setErr(r.error)
     if (r.status === 410) setInfo('bad')
   }
@@ -76,15 +80,17 @@ export function TeacherPassword() {
         {!link && (
           <>
             <label className={labelCls} htmlFor="p-cur">지금 비밀번호</label>
-            <input id="p-cur" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)}
+            <input id="p-cur" type={pwType} autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)}
               disabled={busy} className={`${inputCls} mb-4`} />
           </>
         )}
         <label className={labelCls} htmlFor="p-new">새 비밀번호</label>
-        <input id="p-new" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} disabled={busy} className={inputCls} />
+        <input id="p-new" type={pwType} autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} disabled={busy} className={inputCls} />
         <p className="mt-1.5 text-[12px] text-ink-mute">{TEACHER_PW_MIN}자 이상으로 정해 주세요.</p>
         <label className={`${labelCls} mt-4`} htmlFor="p-again">새 비밀번호 확인</label>
-        <input id="p-again" type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} disabled={busy} className={inputCls} />
+        <input id="p-again" type={pwType} autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} disabled={busy} className={inputCls} />
+        <HangulHint value={current + pw + again} />
+        <ShowPassword on={showPw} onChange={setShowPw} />
         {err && <p role="alert" className="mt-2 text-sm text-rec-deep">{err}</p>}
         <button type="submit" disabled={busy} className="cta mt-5">{link ? '저장하고 들어가기' : '바꾸기'}</button>
         {!link && <Link href="/teacher" className="mt-3 block text-center text-[13px] font-bold text-ink-soft">취소</Link>}

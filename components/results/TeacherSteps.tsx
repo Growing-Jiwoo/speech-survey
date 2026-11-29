@@ -47,7 +47,8 @@ export function TeacherSteps({ counts, past = false, onPrint, onRun, onScan, onR
     { key: 'print', title: '기록지 인쇄', action: '기록지 인쇄', onClick: onPrint, done: false, disabled: past,
       body: '검사 전에 학생마다 한 장씩 뽑아 나눠 주세요.' },
     { key: 'run', title: '검사', action: '검사 실시', onClick: onRun, done: done > 0 && done === total, disabled: past,
-      body: tested === 0 ? <>명단 {total}명, 아직 시작 전이에요.</>
+      // 명단 없이 발급된 반(관리자 직접 발급)은 명단 수가 0이다 — 「명단 0명」이라고 하지 않는다
+      body: tested === 0 ? (total > 0 ? <>명단 {total}명, 아직 시작 전이에요.</> : '아직 시작 전이에요.')
         : <>{done === total ? <>{total}명 모두 마쳤어요.</> : <>{total}명 중 <b className="text-ink">{done}명</b> 마쳤어요.</>}
           {unsubmitted > 0 && <><br /><b className="text-rec-deep">{unsubmitted}명</b>은 다시 검사해야 해요.</>}</> },
     { key: 'scan', title: '스캔본 올리기', action: '스캔본 올리기', onClick: onScan, done: tested > 0 && scanWait === 0,
@@ -56,7 +57,10 @@ export function TeacherSteps({ counts, past = false, onPrint, onRun, onScan, onR
         : scanWait > 0 ? <><b className="text-amber">{scanWait}명</b>의 기록지를 기다리고 있어요.</>
         : '올릴 기록지를 모두 올렸어요.' },
     { key: 'result', title: '결과 받기', action: '결과지 받기', onClick: onResult, done: false, disabled: downloadable === 0,
-      body: scored === 0 ? '채점이 끝나면 여기서 받을 수 있어요.' : <><b className="text-ink">{scored}명</b>의 채점이 끝났어요.</> },
+      // 읽기 채점만 끝난 학생도 받을 수 있다(쓰기 칸은 비어 나간다, 받을 때 경고) — 버튼이 켜져 있는데 「채점이 끝나면」이라고 하지 않게
+      body: downloadable === 0 ? '채점이 끝나면 여기서 받을 수 있어요.'
+        : scored > 0 ? <><b className="text-ink">{scored}명</b>의 채점이 끝났어요.</>
+        : <><b className="text-ink">{downloadable}명</b>은 읽기 채점이 끝나 받을 수 있어요.</> },
   ]
 
   return (

@@ -5,7 +5,10 @@
 'use client'
 import { useState } from 'react'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { normBirth, toYymmdd } from '@/lib/birth'
+import { TEACHER_EXPIRED } from '@/lib/format'
 import { requestJson } from '@/lib/http'
+import { validName } from '@/lib/validate'
 
 const inputCls = 'mt-1.5 h-[48px] w-full rounded-xl border-[1.5px] border-line bg-well px-4 text-base outline-none transition focus:border-blue focus:bg-white focus:ring-[3.5px] focus:ring-blue/15'
 const labelCls = 'text-[13px] font-bold text-ink-soft'
@@ -30,17 +33,21 @@ export function AddStudentDialog({ token, nextNo, onClose, onAdded }: {
     e.preventDefault()
     const childNo = Number(no)
     if (!Number.isInteger(childNo) || childNo < 1 || childNo > 99) return setErr('번호는 1~99로 입력해 주세요.')
-    if (!name.trim()) return setErr('이름을 입력해 주세요.')
+    const cleanName = name.trim().replace(/\s+/g, ' ')
+    if (!cleanName) return setErr('이름을 입력해 주세요.')
+    if (!validName(cleanName)) return setErr('이름은 한글이나 영어로만 쓸 수 있어요.')
     if (!gender) return setErr('성별을 골라 주세요.')
-    if (!/^\d{6}$/.test(birth)) return setErr('생년월일은 숫자 6자리로 입력해 주세요. (예: 190312)')
+    // 「190312」·「2019-03-12」·「2019.3.12」 모두 받는다 — 신청서 명단과 같은 해석(lib/birth normBirth)
+    const iso = normBirth(birth)
+    if (!iso) return setErr('생년월일을 확인해 주세요. (예: 190312 또는 2019-03-12)')
     if (!consent) return setErr('법정대리인 동의를 받은 학생만 추가할 수 있어요.')
     setBusy(true); setErr('')
     const r = await requestJson<{ ok: true }>(`/api/results/${token}/roster`, {
-      body: { add: { childNo, name: name.trim(), gender, birthYmd: birth }, consent: true },
+      body: { add: { childNo, name: cleanName, gender, birthYmd: toYymmdd(iso) }, consent: true },
     })
     setBusy(false)
-    if (!r.ok) return setErr(r.error || '추가하지 못했어요. 잠시 후 다시 시도해 주세요.')
-    onAdded(`${childNo}번 ${name.trim()} 학생을 명단에 넣었어요. 검사하기 전에 쓰기 기록지도 한 장 뽑아 주세요.`)
+    if (!r.ok) return setErr(r.status === 401 ? TEACHER_EXPIRED : r.error || '추가하지 못했어요. 잠시 후 다시 시도해 주세요.')
+    onAdded(`${childNo}번 ${cleanName} 학생을 명단에 넣었어요. 검사하기 전에 [기록지 인쇄]로 이 학생의 쓰기 기록지도 뽑아 주세요.`)
   }
 
   return (
@@ -65,7 +72,7 @@ export function AddStudentDialog({ token, nextNo, onClose, onAdded }: {
                 className={`text-[15px] font-bold transition ${gender === g ? 'bg-blue text-white' : 'bg-well text-ink-soft'}`}>{g}</button>
             ))}
           </div>
-          <input id="add-birth" value={birth} onChange={e => setBirth(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric"
+          <input id="add-birth" value={birth} onChange={e => setBirth(e.target.value)} maxLength={10} inputMode="numeric"
             placeholder="예: 190312" autoComplete="off" className={`${inputCls} tabular-nums`} />
         </div>
         <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-xl border-[1.5px] border-line px-3 py-2.5">

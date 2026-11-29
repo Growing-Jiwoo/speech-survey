@@ -29,6 +29,11 @@ interface SheetData { roster: SheetRosterChild[]; sheet: { tag: string; layout: 
 /** 로그인 화면으로 — 뒤로 가기로 이 화면에 돌아오지 않게 기록을 바꿔 끼운다 */
 const toLogin = () => location.replace('/teacher/login')
 
+/** 마지막으로 본 반 — 이 기기에서만 기억한다. 반이 여럿인 선생님이 [검사 실시]로 나갔다 다시 들어와도 그 반이 열리게 */
+const PICK_KEY = 'kodys.teacher.class'
+const loadPick = () => { try { return localStorage.getItem(PICK_KEY) } catch { return null } }
+const savePick = (id: string) => { try { localStorage.setItem(PICK_KEY, id) } catch { /* 저장이 막힌 브라우저 — 첫 반이 열릴 뿐 */ } }
+
 export function TeacherHome() {
   const { data, error, refetch } = useQuery({
     queryKey: ['teacher-classes'],
@@ -42,10 +47,14 @@ export function TeacherHome() {
   })
   const [pick, setPick] = useState<string | null>(null)
   const [leaving, setLeaving] = useState(false)
+  /** 기록지 인쇄 창 재료를 받는 중 — 학급 조회가 1~2초 걸린다. 누른 줄 모르고 다시 누르지 않게 화면을 덮는다 */
+  const [sheetLoading, setSheetLoading] = useState(false)
   const [sheet, setSheet] = useState<SheetData | null>(null)
   const [sheetErr, setSheetErr] = useState('')
 
   useEffect(() => { if (error instanceof AuthError) toLogin() }, [error])
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage는 마운트 뒤에만 읽는다(서버 렌더에는 없다)
+  useEffect(() => { setPick(loadPick()) }, [])
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => { if (e.persisted) location.reload() }
     addEventListener('pageshow', onShow)
@@ -75,8 +84,9 @@ export function TeacherHome() {
   const manyYears = new Set(classes.map(c => c.schoolYear)).size > 1
 
   async function openSheet(c: TeacherClass) {
-    setSheetErr('')
+    setSheetErr(''); setSheetLoading(true)
     const r = await postJson<SheetData>('/api/sessions/verify-code', { code: c.code }, '기록지를 불러오지 못했어요. 다시 시도해 주세요.')
+    setSheetLoading(false)
     if (!r.ok || !r.data.sheet) { setSheetErr(r.ok ? '기록지를 불러오지 못했어요. 다시 시도해 주세요.' : r.error); return }
     setSheet({ roster: r.data.roster.map(x => ({ childNo: x.childNo, name: x.name, writing: x.writing })), sheet: r.data.sheet })
   }
@@ -97,7 +107,7 @@ export function TeacherHome() {
           {classes.map(c => {
             const on = c.id === cls?.id
             return (
-              <button key={c.id} type="button" aria-pressed={on} onClick={() => { setPick(c.id); setSheetErr('') }}
+              <button key={c.id} type="button" aria-pressed={on} onClick={() => { setPick(c.id); savePick(c.id); setSheetErr('') }}
                 className={`inline-flex h-10 items-center gap-2 rounded-full px-4 text-[14px] font-bold transition ${
                   on ? 'bg-blue text-white' : 'border-[1.5px] border-line bg-white text-ink-soft hover:border-blue'}`}>
                 {manySchools && `${c.schoolName} `}{gradeClassLabel(c.grade, c.classNo)}
@@ -132,7 +142,7 @@ export function TeacherHome() {
           cls={{ schoolName: cls.schoolName, grade: cls.grade, classNo: cls.classNo }}
           tag={sheet.sheet.tag} layout={sheet.sheet.layout} roster={sheet.roster} />
       )}
-      <LoadingOverlay show={leaving} />
+      <LoadingOverlay show={leaving || sheetLoading} />
     </main>
   )
 }

@@ -76,20 +76,16 @@ export function BatchRoster({ onChange }: { onChange: (classes: ClassRoster[] | 
         if ('error' in parsed) { nextErrs.push(`「${file.name}」: ${parsed.error}`); continue }
         if (parsed.rows.length === 0) { nextErrs.push(`「${file.name}」에 학생이 없어요.`); continue }
         rrn ||= parsed.rrnSeen
-        // 학년·반이 둘 다 읽힌 줄은 반별로, 아닌 줄은 이 파일 몫 한 묶음으로(학년·반을 고르게 한다)
-        const byClass = new Map<string, RosterCells[]>()
-        const rest: RosterCells[] = []
+        // 읽힌 학년·반으로 묶는다 — 학년 열 없이 「반」만 있는 학년 전체 명단도 반별로 나뉘고 학년만 고르면 된다.
+        // 둘 다 없는 줄은 이 파일 몫 한 묶음(학년·반을 고르게 한다)
+        const byClass = new Map<string, { g: string; c: string; rows: RosterCells[] }>()
         for (const r of parsed.rows) {
           const g = inOptions(r.grade, APPLY_GRADE_OPTIONS), c = inOptions(r.classNo, CLASS_OPTIONS)
-          if (g && c) byClass.set(`${g}-${c}`, [...(byClass.get(`${g}-${c}`) ?? []), r])
-          else rest.push(r)
+          const key = `${g}-${c}`
+          byClass.set(key, { g, c, rows: [...(byClass.get(key)?.rows ?? []), r] })
         }
-        for (const [key, rows] of byClass) {
-          const [g, c] = key.split('-')
+        for (const { g, c, rows } of byClass.values())
           added.push({ id: seq++, grade: g, classNo: c, source: file.name, initial: rows, roster: confirmOf(rows) })
-        }
-        if (rest.length > 0)
-          added.push({ id: seq++, grade: '', classNo: '', source: file.name, initial: rest, roster: confirmOf(rest) })
       } catch {
         nextErrs.push(`「${file.name}」: ${FILE_ERR}`)
       }
@@ -163,7 +159,9 @@ export function BatchRoster({ onChange }: { onChange: (classes: ClassRoster[] | 
                 <p className="mt-2 text-[12.5px] text-rec-deep">이 명단의 학년과 반을 골라 주세요.</p>
               )}
               {dup && (
-                <p className="mt-2 text-[12.5px] text-rec-deep">{gradeClassLabel(Number(g.grade), Number(g.classNo))}이 두 번 있어요. 한 반으로 합쳐 주세요.</p>
+                <p className="mt-2 text-[12.5px] text-rec-deep">
+                  {gradeClassLabel(Number(g.grade), Number(g.classNo))} 반이 두 번 있어요. 같은 파일을 두 번 올렸다면 하나를 [이 반 빼기]로 빼 주세요.
+                </p>
               )}
               <div className="mt-3">
                 <RosterEditor bare initial={g.initial} onChange={r => patch(g.id, { roster: r })} />
