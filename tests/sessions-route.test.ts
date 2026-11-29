@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { PAST_YEAR_MSG, termOf } from '@/lib/format'
 
 vi.mock('@/lib/db', () => ({
   createSession: vi.fn().mockResolvedValue('sess-1'),
@@ -21,7 +22,7 @@ const CODE_ROW = {
   grade: 2, class_no: 3, teacher_name: '박선생',
   teacher_phone: '01012345678', teacher_email: null,
   created_at: '2026-08-13T00:00:00.000Z',
-  status: 'active' as const, applied_at: null, apply_seq: 1,
+  status: 'active' as const, applied_at: null, apply_seq: 1, school_year: termOf(new Date().toISOString()).year,
 }
 const PENDING_CODE_ROW = { ...CODE_ROW, status: 'pending' as const, applied_at: '2026-08-13T00:00:00.000Z' }
 const VALID = { code: 'K7M2P9', childNo: 7, name: '김도연', gender: '남', birthYmd: '190101' }
@@ -243,6 +244,15 @@ describe('POST /api/sessions — 명단 모드(fromRoster)', () => {
   it('명단에 없는 번호 400, createSession 호출 안 됨', async () => {
     const res = await POST(makeReq({ ...FROM_ROSTER, childNo: 99 }))
     expect(res.status).toBe(400)
+    expect(db.createSession).not.toHaveBeenCalled()
+  })
+  it('지난 학년도 학급은 403 — 명단 모드든 직접 입력이든 세션을 만들지 않는다(migration 012)', async () => {
+    vi.mocked(db.findClassCode).mockResolvedValue({ ...CODE_ROW, school_year: CODE_ROW.school_year - 1 })
+    for (const body of [FROM_ROSTER, VALID]) {
+      const res = await POST(makeReq(body))
+      expect(res.status).toBe(403)
+      expect((await res.json()).error).toBe(PAST_YEAR_MSG)
+    }
     expect(db.createSession).not.toHaveBeenCalled()
   })
   it('[REGRESSION] pending 코드는 명단 모드도 미존재와 같은 404', async () => {

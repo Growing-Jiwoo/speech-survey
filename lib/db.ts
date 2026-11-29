@@ -539,9 +539,12 @@ export interface ClassCodeRow {
   /** 신청 순번(migration 010) — 아동 코드 `017-03`의 앞자리(lib/child-code). DB 시퀀스가 매기고 앱은 넣지 않는다.
    *  6자리 코드 대신 쓰는 이유는 migration 010 주석(형식은 담당자 확정 2026-11-06, 6자리 코드 대신 순번은 사용자 확정 2026-11-05) */
   apply_seq: number
+  /** 학년도(migration 012) — DB 기본값이 만들 때의 학년도(한국 시각 3월 시작)를 넣고 앱은 넣지 않는다. 지난 학년도 학급은 새 검사를
+   *  막고 결과 보기는 둔다(`pastSchoolYear`, 사용자 확정 2026-11-29) */
+  school_year: number
 }
 
-const CLASS_CODE_COLS = 'id, code, school_region, school_id, school_name, grade, class_no, teacher_name, teacher_phone, teacher_email, created_at, status, applied_at, apply_seq'
+const CLASS_CODE_COLS = 'id, code, school_region, school_id, school_name, grade, class_no, teacher_name, teacher_phone, teacher_email, created_at, status, applied_at, apply_seq, school_year'
 
 export interface NewClassCodeInput {
   code: string

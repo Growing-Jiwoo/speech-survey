@@ -414,7 +414,7 @@ const CLASS_CODE: ClassCodeRow = {
   grade: 3, class_no: 5,
   teacher_name: '김담임', teacher_phone: '01011112222', teacher_email: 'teacher@test.kr',
   created_at: '2026-01-01T00:00:00Z',
-  status: 'active', applied_at: null, apply_seq: 1,
+  status: 'active', applied_at: null, apply_seq: 1, school_year: 2026,
 }
 
 describe('insertApplication — pending 코드 + 명단', () => {

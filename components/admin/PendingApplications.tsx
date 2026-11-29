@@ -28,7 +28,9 @@ interface Approved {
 /** 같은 학교·학년·반의 다른 코드 — 신청 대기든 발급된 것이든. 같은 반에 코드가 둘이면 결과지·스캔본 올리기(반 표시가 코드마다
  *  다르다)가 둘로 나뉜다. 직접 발급 화면(CodeIssuer)이 같은 기준으로 묻는다 */
 function sameClassCodes(c: ClassCodeItem, all: ClassCodeItem[]): ClassCodeItem[] {
-  return all.filter(o => o.id !== c.id && o.school_id === c.school_id && o.grade === c.grade && o.class_no === c.class_no)
+  // 같은 학년도끼리만 — 작년 1학년 2반과 올해 1학년 2반은 다른 반이다(migration 012)
+  return all.filter(o => o.id !== c.id && o.school_year === c.school_year
+    && o.school_id === c.school_id && o.grade === c.grade && o.class_no === c.class_no)
 }
 
 export function PendingApplications({
