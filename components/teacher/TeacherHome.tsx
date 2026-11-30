@@ -31,6 +31,8 @@ interface SheetData { roster: SheetRosterChild[]; sheet: { tag: string; layout: 
 
 /** 로그인 화면으로 — 뒤로 가기로 이 화면에 돌아오지 않게 기록을 바꿔 끼운다 */
 const toLogin = () => location.replace('/teacher/login')
+/** 시간이 다 돼 나간 경우 — 로그인 화면이 까닭을 알린다(자리로 돌아온 선생님이 빈 로그인 화면만 보지 않게) */
+const toLoginExpired = () => location.replace('/teacher/login?expired=1')
 
 /** 마지막으로 본 반 — 이 기기에서만 기억한다. 반이 여럿인 선생님이 [검사 실시]로 나갔다 다시 들어와도 그 반이 열리게 */
 const PICK_KEY = 'kodys.teacher.class'
@@ -61,7 +63,7 @@ export function TeacherHome() {
   const [sheet, setSheet] = useState<SheetData | null>(null)
   const [sheetErr, setSheetErr] = useState('')
 
-  useEffect(() => { if (error instanceof AuthError) toLogin() }, [error])
+  useEffect(() => { if (error instanceof AuthError) toLoginExpired() }, [error])
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage는 마운트 뒤에만 읽는다(서버 렌더에는 없다)
   useEffect(() => { setPick(loadPick()) }, [])
   useEffect(() => {
@@ -77,8 +79,8 @@ export function TeacherHome() {
   const expiresAt = data?.expiresAt
   useEffect(() => {
     if (!expiresAt) return
-    const check = () => { if (Date.now() >= expiresAt) toLogin() }
-    const t = setTimeout(toLogin, Math.max(0, expiresAt - Date.now()))
+    const check = () => { if (Date.now() >= expiresAt) toLoginExpired() }
+    const t = setTimeout(toLoginExpired, Math.max(0, expiresAt - Date.now()))
     document.addEventListener('visibilitychange', check)
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', check) }
   }, [expiresAt])
@@ -163,7 +165,7 @@ export function TeacherHome() {
               code: cls.code, past: cls.past,
               onPrint: () => void openSheet(cls),
               onRun: () => setRunFor(cls),
-              onExpired: toLogin,
+              onExpired: toLoginExpired,
             }} />
         </>
       )}

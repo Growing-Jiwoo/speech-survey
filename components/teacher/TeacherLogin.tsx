@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
+import { TEACHER_EXPIRED } from '@/lib/format'
 import { postJson, requestJson } from '@/lib/http'
 import { HangulHint, inputCls, labelCls, ShowPassword, TeacherShell } from './ui'
 
@@ -18,9 +19,13 @@ export function TeacherLogin() {
   const [showPw, setShowPw] = useState(false)
   /** 이미 로그인돼 있는지 묻는 중 — 즐겨찾기로 로그인 화면을 연 선생님은 다시 치지 않고 바로 들어간다 */
   const [checking, setChecking] = useState(true)
+  /** 로그인 시간이 다 돼 선생님 페이지가 보낸 경우(?expired=1) — 정적 화면이라 주소는 마운트 뒤에 읽는다 */
+  const [expired, setExpired] = useState(false)
   useEffect(() => {
     void requestJson('/api/teacher/classes', { method: 'GET' }).then(r => {
-      if (r.ok) location.replace('/teacher'); else setChecking(false)
+      if (r.ok) return location.replace('/teacher')
+      setExpired(new URLSearchParams(location.search).has('expired'))
+      setChecking(false)
     })
   }, [])
 
@@ -76,6 +81,11 @@ export function TeacherLogin() {
 
   return (
     <TeacherShell title="선생님 페이지" lead="신청할 때 적으신 이메일로 들어와요.">
+      {expired && (
+        <p role="status" className="mb-3 rounded-xl border border-line bg-well px-4 py-3 text-center text-[13px] leading-relaxed text-ink-soft">
+          {TEACHER_EXPIRED}<br />학생 정보를 지키려고 로그인하고 3시간이 지나면 자동으로 나가요.
+        </p>
+      )}
       <form className="card p-5" onSubmit={e => void login(e)} noValidate>
         <label className={labelCls} htmlFor="t-email">이메일</label>
         <input id="t-email" type="email" name="email" autoComplete="username" spellCheck={false} value={email}
@@ -86,7 +96,7 @@ export function TeacherLogin() {
           onChange={e => setPw(e.target.value)} disabled={busy} className={inputCls} />
         <HangulHint value={pw} />
         <ShowPassword on={showPw} onChange={setShowPw} />
-        {err && <p role="alert" className="mt-2 text-sm text-rec-deep">{err}</p>}
+        {err && <p role="alert" className="mt-2 whitespace-pre-line text-sm text-rec-deep">{err}</p>}
         <button type="submit" disabled={busy} className="cta mt-5">들어가기</button>
         <div className="mt-4 text-center">
           <button type="button" onClick={() => { setMode('link'); setErr('') }}

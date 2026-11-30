@@ -49,8 +49,9 @@ export default function ApplyPage() {
 
   const cleanTeacher = teacherName.trim().replace(/\s+/g, ' ')
   const cleanPhone = phone.trim()
-  const cleanEmail = email.trim()
-  const cleanEmailConfirm = emailConfirm.trim()
+  // 대소문자는 비교하지 않는다 — 서버가 소문자로 저장하고(lib/schema requiredEmail) 로그인도 소문자로 찾는다. 한쪽만 대문자로 쳐도 같은 주소다
+  const cleanEmail = email.trim().toLowerCase()
+  const cleanEmailConfirm = emailConfirm.trim().toLowerCase()
   const allChecked = checks.every(Boolean)
   const basic = role === 'basic'
   // 1~2월(한국 시각)이면 지금 학년도(앞 해) — 신청서 안내용. 3~12월은 null(안내 없음). 이 화면은 빌드 때 미리 그려지므로

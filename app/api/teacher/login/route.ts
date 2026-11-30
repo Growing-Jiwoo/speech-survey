@@ -12,7 +12,8 @@ import { NO_STORE, withTeacherCookie } from '@/lib/teacher'
 
 export const runtime = 'nodejs' // @node-rs/argon2는 네이티브 바인딩
 
-const WRONG_MSG = '이메일 또는 비밀번호가 맞지 않아요.'
+// 뒷문장: 승인 메일의 [비밀번호 정하기]를 안 누르고 바로 로그인부터 해 보는 선생님이 흔하다 — 누구에게나 같은 문구라 가입 여부는 드러나지 않는다
+const WRONG_MSG = '이메일 또는 비밀번호가 맞지 않아요.\n처음 오셨다면 아래 「처음 오셨거나 비밀번호를 잊으셨나요?」로 비밀번호를 먼저 정해 주세요.'
 
 /** 계정이 없을 때도 같은 시간이 들게 하는 해시 — 응답 시간으로 가입 여부가 드러나지 않게(처음 한 번만 만든다) */
 let dummy: Promise<string> | null = null
