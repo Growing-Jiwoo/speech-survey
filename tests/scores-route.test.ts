@@ -175,7 +175,7 @@ describe('PUT …/scores — 문장 읽은 시간(times)', () => {
     expect((await put({ rs01: 25.1 })).status).toBe(400)
   })
 
-  it('담당 양식이 없는 학년(3학년 → G1 폴백)도 같은 규칙', async () => {
+  it('form_id 없는 옛 세션의 3학년(옛 규칙 formForGrade → G1)도 같은 규칙', async () => {
     vi.mocked(db.sessionState).mockResolvedValue({ state: 'submitted', grade: 3, form_id: null, writingMode: 'screen' })
     expect((await put({ rs01: 4 })).status).toBe(200)
   })

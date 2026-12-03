@@ -51,14 +51,18 @@ describe('배점 — 검사지 대조', () => {
       expect(cutoff.sentenceReading.risk).toBeLessThan(cutoff.sentenceReading.caution)   // 10초당 어절 — 만점이 없다
     }
   })
-  it('임시 기준 표시: 1학기 양식(개발 판단 숫자)과 담당 학년이 아닌 폴백 세션은 임시, 2학기 양식은 확정', () => {
+  it('임시 기준 표시: 1학기 양식(개발 판단 숫자)과 담당 학년이 아닌 세션은 임시, 2학기 양식은 확정', () => {
     expect(criteriaProvisional(G1, 1)).toBe(true)
     expect(criteriaProvisional(G2, 2)).toBe(true)
     expect(criteriaProvisional(formFor(1, 2), 1)).toBe(false)
     expect(criteriaProvisional(formFor(2, 2), 2)).toBe(false)
-    // 3학년은 1학년 2학기 양식으로 검사하지만 그 기준은 1학년 것이다
-    expect(formFor(3, 2)).toBe(formFor(1, 2))
-    expect(criteriaProvisional(formFor(3, 2), 3)).toBe(true)
+    // 3~6학년은 2학년 양식·기준으로 판정하는 것이 확정 규칙이다(담당자 확정 2026-11-29) — 2학기 양식이면 임시가 아니다
+    expect(formFor(3, 2)).toBe(formFor(2, 2))
+    expect(criteriaProvisional(formFor(3, 2), 3)).toBe(false)
+    expect(criteriaProvisional(formFor(6, 2), 6)).toBe(false)
+    expect(criteriaProvisional(formFor(3, 1), 3)).toBe(true)   // 1학기 양식 자체가 임시
+    // 종전 규칙(2026-10-22~11-29)으로 1학년 양식에서 검사한 3학년 세션은 1학년 기준 판정이라 그대로 임시
+    expect(criteriaProvisional(formFor(1, 2), 3)).toBe(true)
   })
   it('의미·무의미 만점의 합이 과제 만점과 같다 (G1)', () => {
     const { readMax, writeMax, taskMax } = scoringFor(G1)

@@ -10,7 +10,7 @@ import { SchoolPicker, type SelectedSchool } from '@/components/SchoolPicker'
 import { Select } from '@/components/Select'
 import { useFileDropGuard } from '@/hooks/useFileDropGuard'
 import { APPLY_CHECKS, CONSENT_NOTICE, SURVEY_NOTICE } from '@/lib/consent'
-import { APPLY_GRADE_OPTIONS, CLASS_OPTIONS } from '@/lib/format'
+import { APPLY_GRADE_OPTIONS, CLASS_OPTIONS, gradeNotice } from '@/lib/format'
 import { postJson } from '@/lib/http'
 import type { RosterChild } from '@/lib/roster'
 import { validEmail, validName, validPhone } from '@/lib/validate'
@@ -138,6 +138,12 @@ export default function ApplyPage() {
               </div>
             </div>
           </div>
+          {/* 3학년 이상이면 2학년 기준으로 판정된다는 안내 — 신청서에서만 보인다(lib/format gradeNotice) */}
+          {gradeNotice(Number(grade)) && (
+            <p role="note" className="mt-2.5 rounded-[14px] border border-amber/40 bg-amber/10 p-3 text-[13px] leading-relaxed text-amber">
+              {gradeNotice(Number(grade))}
+            </p>
+          )}
           <label className={labelCls} htmlFor="ap-teacher">선생님 성함</label>
           <input id="ap-teacher" value={teacherName} maxLength={30}
             onChange={e => setTeacherName(e.target.value)} className={inputCls} />

@@ -31,9 +31,9 @@ describe('formFor — 새 세션의 양식(학년 · 검사일의 학기)', () =
     expect(formFor(1, 1).id).toBe('KODYS-G1')
     expect(formFor(2, 1).id).toBe('KODYS-G2')
   })
-  it('담당 양식이 없는 학년은 같은 학기의 1학년 양식으로 폴백한다', () => {
-    expect(formFor(3, 2)).toBe(formFor(1, 2))
-    expect(formFor(6, 1)).toBe(formFor(1, 1))
+  it('담당 양식이 없는 학년(3~6)은 같은 학기의 2학년 양식이다 — 담당자 확정 2026-11-29', () => {
+    expect(formFor(3, 2)).toBe(formFor(2, 2))
+    expect(formFor(6, 1)).toBe(formFor(2, 1))
   })
 })
 
