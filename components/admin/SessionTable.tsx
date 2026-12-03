@@ -401,7 +401,8 @@ export function SessionTable({ rows, all, total, filters, sort, schools, grades,
 /** 최종결과 칸: 진행 중 「—」 · 채점이 남았으면 「채점 전」(0점·위험으로 읽히지 않게) · 다 채점됐으면 양호·주의·위험.
  *  임시 기준 판정에는 「임시」를 붙인다. 결과지 머리의 「임시 기준 · 확정 전」과 같은 뜻이다 */
 function FinalCell({ final, provisional }: { final: SessionListRow['final']; provisional: boolean }) {
-  if (final === null) return <span className="text-xs text-ink-mute">—</span>
+  // 대시를 배지 글자 시작점(md 배지의 px-3)에 맞춘다 — 결과지 표와 같은 정렬 기준(사용자 지적 2026-11-27)
+  if (final === null) return <span className="pl-3 text-xs text-ink-mute">—</span>
   if (final === 'unscored') return <Tip tabbable={false} tip={HELP.unscored}><Badge tone="mute">채점 전</Badge></Tip>
   return (
     <Tip tabbable={false} tip={<>

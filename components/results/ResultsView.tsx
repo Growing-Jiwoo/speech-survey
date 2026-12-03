@@ -71,7 +71,8 @@ const kstDate = (iso: string) => new Date(iso).toLocaleDateString('ko-KR', { tim
 
 /** 최종 판정 배지 — 관리자 결과지와 같은 색(VerdictBadge). 세 과제가 다 채점돼야 값이 온다. */
 function VerdictPill({ v }: { v: Verdict | null }) {
-  if (!v) return <span className="text-ink-mute">-</span>
+  // 대시를 알약 글자 시작점에 맞춘다 — 판정 칸의 값들이 한 줄로 서게(사용자 지적 2026-11-27)
+  if (!v) return <span className="pl-2.5 text-ink-mute">-</span>
   return <VerdictBadge v={v} size="sm" />
 }
 
@@ -111,7 +112,8 @@ function Check({ checked, indeterminate = false, disabled, label, onChange }: {
 
 function ScoreCell({ s, task, taskMax }: { s: ResultsSession | null; task: TaskKey; taskMax: Payload['taskMax'] }) {
   if (!s?.scores) return <span className="text-ink-mute">-</span>
-  if (s.complete?.[task] === false) return <Badge tone="mute" size="sm">채점 전</Badge>
+  // 알약이 아니라 흐린 글자 — 옆 줄 숫자와 시작점, 무게가 같아야 한 열로 읽힌다(사용자 지적 2026-11-27)
+  if (s.complete?.[task] === false) return <span className="text-ink-mute">채점 전</span>
   // 주의·위험인 과제는 숫자에 색을 — 최종 판정만 보여서는 어느 과제가 모자랐는지 알 수 없었다(사용자 확정
   // 2026-10-08, 담당자 회신 아님. 같은 정보가 결과보고서 PDF에는 과제별 판정으로 이미 나간다). 채점 전 과제는
   // 위에서 걸러졌다 — 그 0점 기반 판정을 칠하면 치르지도 않은 과제에서 미달한 아이가 된다(ResultsSession.taskVerdict).
@@ -122,9 +124,7 @@ function ScoreCell({ s, task, taskMax }: { s: ResultsSession | null; task: TaskK
   const shown = tv && ink
     ? <span className={`font-bold ${ink}`}>{value}<span className="sr-only"> ({VERDICT_LABEL[tv]})</span></span>
     : <>{value}</>
-  // 스캔본으로 채점한 쓰기는 담당자가 넣은 점수다 — 선생님이 화면에서 표시한 점수와 구별되게 작은 표시를 붙인다
-  if (task === 'writing' && s.writingMode === 'scan')
-    return <span className="inline-flex items-center gap-1.5">{shown}<Badge tone="mint" size="sm">스캔</Badge></span>
+  // 쓰기 옆 「스캔」 배지는 뺐다 — 쓰기를 늘 스캔본으로 받아(2026-11-29 통일) 모든 줄에 붙으면 정보가 없다
   return shown
 }
 
@@ -373,12 +373,13 @@ export function ResultsView({ token, scanLink = false }: {
 
       {/* 상단 요약 — 교사가 진짜 알고 싶은 것("누가 걸렸나")을 표를 훑기 전에 준다(사용자 확정 ④) */}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-soft">
-        <span>검사 <b>{summary.tested}</b>명</span>
-        <span>· 채점 완료 <b>{summary.scored}</b>명</span>
-        <span>· <b className="text-rec-deep">위험 {summary.risk}</b>명</span>
-        <span>· <b className="text-amber">주의 {summary.caution}</b>명</span>
+        <span>검사 <b>{summary.tested}명</b></span>
+        <span>· 채점 완료 <b>{summary.scored}명</b></span>
+        <span>· <b className="text-rec-deep">위험 {summary.risk}명</b></span>
+        <span>· <b className="text-amber">주의 {summary.caution}명</b></span>
         {summary.scoring > 0 && <span>· 채점 중 {summary.scoring}명</span>}
-        {summary.scanWait > 0 && <span className="font-bold text-amber">· 스캔 대기 {summary.scanWait}명</span>}
+        {/* 굵기와 색은 「명」까지 칠하고 앞의 「·」는 칠하지 않는다 — 칸마다 칠한 범위가 달라 어색했다(사용자 지적 2026-11-29) */}
+        {summary.scanWait > 0 && <span>· <b className="text-amber">스캔 대기 {summary.scanWait}명</b></span>}
         {summary.unsubmitted > 0 && <span>· 미제출 {summary.unsubmitted}명</span>}
         {summary.untested > 0 && <span>· 미실시 {summary.untested}명</span>}
         {provisional && <Badge tone="amber" size="sm">임시 기준 · 확정 전</Badge>}
@@ -424,12 +425,13 @@ export function ResultsView({ token, scanLink = false }: {
                 <thead>
                   <tr className="text-left text-xs text-ink-mute">
                     <th className="w-8 px-1 py-2 sm:px-2" />
-                    <th className="px-1 py-2 sm:px-2 font-medium">번호</th>
+                    <th className="px-1 py-2 sm:px-2 font-medium md:w-12">번호</th>
                     <th className="px-1 py-2 sm:px-2 font-medium">이름</th>
-                    {TASKS.map(t => <th key={t.key} className="hidden whitespace-nowrap px-1 py-2 sm:px-2 font-medium md:table-cell">{t.label}</th>)}
-                    <th className="px-1 py-2 sm:px-2 font-medium">판정</th>
-                    <th className="px-1 py-2 sm:px-2 font-medium">상태</th>
-                    <th className="hidden px-1 py-2 sm:px-2 font-medium md:table-cell">검사일</th>
+                    {/* 넓은 화면은 열 너비를 고정해 간격을 고르게 하고 남는 폭은 이름 칸이 갖는다(사용자 지적 2026-11-27) */}
+                    {TASKS.map(t => <th key={t.key} className={`hidden whitespace-nowrap px-1 py-2 sm:px-2 font-medium md:table-cell ${t.key === 'sentenceReading' ? 'md:w-36' : 'md:w-20'}`}>{t.label}</th>)}
+                    <th className="px-1 py-2 sm:px-2 font-medium md:w-20">판정</th>
+                    <th className="px-1 py-2 sm:px-2 font-medium md:w-24">상태</th>
+                    <th className="hidden px-1 py-2 sm:px-2 font-medium md:table-cell md:w-16">검사일</th>
                     {/* 펼침 버튼 열 — 1024px 미만에서는 이름 칸으로 옮긴다(아래 이름 칸 주석) */}
                     <th className="hidden px-1 py-2 sm:px-2 lg:table-cell" />
                   </tr>
