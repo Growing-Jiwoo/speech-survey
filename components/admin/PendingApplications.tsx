@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { applySeqLabel } from '@/lib/child-code'
-import { approvalNoticeText, gradeClassLabel, type WritingNotice } from '@/lib/format'
+import { approvalNoticeText, gradeClassLabel, roleLabel, type ApprovalNotice, type WritingNotice } from '@/lib/format'
 import { postJson } from '@/lib/http'
 import { adminKeys, useRosterQuery, type ClassCodeItem } from '@/hooks/useAdminQueries'
 
@@ -16,14 +16,20 @@ const btnCls = `rounded-lg border-[1.5px] border-line bg-white px-2.5 py-1 text-
 /** 승인 결과 — 행이 active 목록으로 옮겨가 사라진 뒤에도 관리자가 결과와 복사 버튼을 볼 수
  *  있어야 하므로 이 섹션이 붙잡아 둔다(발급 폼의 `issued` 패널과 같은 이유). */
 interface Approved {
-  code: string; teacherName: string; schoolName: string; grade: number; classNo: number
+  teacherName: string; schoolName: string; role: 'homeroom' | 'basic'
+  /** 승인한 반과 코드 — 묶음(기초학습 담당)이면 여럿 */
+  classes: ApprovalNotice['classes']
   /** 검사 주소 — 라우트가 실제로 쓴 origin(APP_URL 우선)을 그대로 받는다.
    *  `window.location.origin`으로 다시 만들면 서버의 fallback만 흉내내 메일과 갈릴 수 있다. */
   surveyUrl: string
   /** 받아쓰기 문항 — 승인 라우트가 메일에 넣은 값 그대로(이 화면은 양식을 import하지 않는다) */
-  writing: WritingNotice
+  writings: WritingNotice[]
   already: boolean; mailed: boolean
 }
+
+/** 함께 신청한 반 수(같은 묶음의 대기 신청) — [승인] 한 번에 모두 승인된다 */
+const batchSize = (c: ClassCodeItem, items: ClassCodeItem[]) =>
+  c.apply_batch ? items.filter(o => o.apply_batch === c.apply_batch).length : 1
 
 /** 같은 학교·학년·반의 다른 코드 — 신청 대기든 발급된 것이든. 같은 반에 코드가 둘이면 결과지·스캔본 올리기(반 표시가 코드마다
  *  다르다)가 둘로 나뉜다. 직접 발급 화면(CodeIssuer)이 같은 기준으로 묻는다 */
@@ -61,14 +67,13 @@ export function PendingApplications({
     if (sameClassCodes(c, all).length > 0 && dupAck !== c.id) { setDupAck(c.id); return }
     setDupAck(null)
     setBusyId(c.id); setErr('')
-    const r = await postJson<{ already: boolean; mailed: boolean; code: string; surveyUrl: string; writing: WritingNotice }>(
+    const r = await postJson<{ already: boolean; mailed: boolean; classes: ApprovalNotice['classes']; surveyUrl: string; writings: WritingNotice[] }>(
       `/api/admin/codes/${c.id}/approve`, undefined, '승인하지 못했어요. 다시 시도해 주세요.')
     setBusyId(null)
     if (!r.ok) { setErr(r.error); return }
     setApproved({
-      code: r.data.code, teacherName: c.teacher_name, schoolName: c.school_name,
-      grade: c.grade, classNo: c.class_no,
-      surveyUrl: r.data.surveyUrl, writing: r.data.writing, already: r.data.already, mailed: r.data.mailed,
+      teacherName: c.teacher_name, schoolName: c.school_name, role: c.applicant_role,
+      classes: r.data.classes, surveyUrl: r.data.surveyUrl, writings: r.data.writings, already: r.data.already, mailed: r.data.mailed,
     })
     setCopied(false)
     setOpenId(null)
@@ -76,11 +81,11 @@ export function PendingApplications({
   }
 
   function copyNotice(a: Approved) {
+    // 비밀번호 링크는 싣지 않는다 — 복사 문구는 카톡·문자로 퍼진다(선생님은 로그인 화면에서 정한다, 체크리스트 3.20)
     const text = approvalNoticeText({
-      teacherName: a.teacherName, schoolName: a.schoolName, code: a.code,
-      grade: a.grade, classNo: a.classNo,
+      teacherName: a.teacherName, schoolName: a.schoolName, classes: a.classes,
       surveyUrl: a.surveyUrl,   // 승인 응답이 준 값 — 메일에 찍힌 주소와 반드시 같아야 한다
-      writing: a.writing,       // 문항도 승인 응답이 준 값(메일과 같다)
+      writings: a.writings,     // 문항도 승인 응답이 준 값(메일과 같다)
     })
     void navigator.clipboard.writeText(text).then(() => setCopied(true))
   }
@@ -128,10 +133,15 @@ export function PendingApplications({
                   <span className="flex-none rounded-full bg-amber/15 px-2 py-0.5 text-[11.5px] font-bold text-amber">
                     학생 {c.roster_count}명
                   </span>
+                  {batchSize(c, items) > 1 && (
+                    <span className="flex-none rounded-full bg-blue/10 px-2 py-0.5 text-[11.5px] font-bold text-blue">
+                      {batchSize(c, items)}개 반 함께 신청
+                    </span>
+                  )}
                 </p>
                 <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-ink-mute">
                   <div className="flex min-w-0 gap-1">
-                    <dt className="flex-none">담임</dt>
+                    <dt className="flex-none">{roleLabel(c.applicant_role)}</dt>
                     <dd className="min-w-0 truncate font-medium text-ink-soft">{c.teacher_name}</dd>
                   </div>
                   {c.teacher_email && (
@@ -174,7 +184,8 @@ export function PendingApplications({
                 <button type="button" disabled={busyId !== null || locked}
                   onClick={() => void approve(c)}
                   className={`rounded-lg bg-blue px-3 py-1 text-xs font-bold text-white transition disabled:opacity-40 ${HIT}`}>
-                  {busyId === c.id ? '승인 중…' : '승인'}
+                  {/* 묶음은 한 번에 승인된다 — 몇 반이 함께 나가는지 버튼이 말한다(메일도 한 통) */}
+                  {busyId === c.id ? '승인 중…' : batchSize(c, items) > 1 ? `${batchSize(c, items)}개 반 승인` : '승인'}
                 </button>
                 <button type="button" disabled={busyId !== null || locked} onClick={() => onDelete(c)}
                   className={`rounded-lg border-[1.5px] border-rec/40 bg-rec/5 px-2.5 py-1 text-xs font-bold text-rec-deep transition hover:border-rec disabled:opacity-40 ${HIT}`}>
@@ -247,14 +258,17 @@ function ApprovedBanner({ a, copied, onCopy }: { a: Approved; copied: boolean; o
       sure ? 'border-blue/40 bg-blue/5' : 'border-amber/50 bg-amber/10'}`}>
       <div>
         <p className="text-sm font-bold">
-          {sure ? '승인 완료 · 선생님께 코드 메일을 보냈어요'
+          {sure ? `승인 완료 · 선생님께 코드 메일을 보냈어요${a.classes.length > 1 ? `(${a.classes.length}개 반)` : ''}`
             : a.already ? '이미 승인된 학급이에요 · 메일을 보냈는지는 알 수 없어요'
               : '승인은 됐지만 메일을 보내지 못했어요'}
         </p>
         {/* 학년-반까지 — 학교 이름만으로는 어느 반을 승인했는지 알 수 없었다(2026-10-12 점검) */}
         <p className="mt-0.5 text-[12px] text-ink-mute">
-          {a.schoolName} <span className="whitespace-nowrap">{gradeClassLabel(a.grade, a.classNo)}</span> 담임 {a.teacherName} · 학급 코드{' '}
-          <b className="font-read tracking-widest text-blue">{a.code}</b>
+          {a.schoolName} {roleLabel(a.role)} {a.teacherName} · 학급 코드{' '}
+          {a.classes.map((c, i) => (
+            <span key={c.code} className="whitespace-nowrap">{i > 0 && ', '}{gradeClassLabel(c.grade, c.classNo)}{' '}
+              <b className="font-read tracking-widest text-blue">{c.code}</b></span>
+          ))}
           {!sure && ' — 아래 버튼으로 안내 문구를 복사해 직접 전달해 주세요.'}
         </p>
       </div>

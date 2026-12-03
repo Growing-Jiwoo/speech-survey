@@ -542,9 +542,14 @@ export interface ClassCodeRow {
   /** 학년도(migration 012) — DB 기본값이 만들 때의 학년도(한국 시각 3월 시작)를 넣고 앱은 넣지 않는다. 지난 학년도 학급은 새 검사를
    *  막고 결과 보기는 둔다(`pastSchoolYear`, 사용자 확정 2026-11-29) */
   school_year: number
+  /** 신청한 선생님의 역할(migration 013) — homeroom 담임, basic 기초학습 담당. 관리자 직접 발급과 기존 행은 담임.
+   *  화면과 메일의 「담임」 표기가 이 값을 따른다(lib/format `roleLabel`) */
+  applicant_role: 'homeroom' | 'basic'
+  /** 한 신청서로 함께 들어온 학급 묶음(migration 013). null = 혼자 들어온 학급. 승인은 묶음 단위로 한 번에 */
+  apply_batch: string | null
 }
 
-const CLASS_CODE_COLS = 'id, code, school_region, school_id, school_name, grade, class_no, teacher_name, teacher_phone, teacher_email, created_at, status, applied_at, apply_seq, school_year'
+const CLASS_CODE_COLS = 'id, code, school_region, school_id, school_name, grade, class_no, teacher_name, teacher_phone, teacher_email, created_at, status, applied_at, apply_seq, school_year, applicant_role, apply_batch'
 
 export interface NewClassCodeInput {
   code: string
@@ -579,6 +584,8 @@ export async function insertClassCode(c: NewClassCodeInput): Promise<ClassCodeRo
  */
 export async function insertApplication(
   c: NewClassCodeInput, roster: RosterChild[],
+  /** 신청한 선생님의 역할과 한 신청서로 함께 들어온 반 묶음(migration 013) — 없으면 담임 한 반 */
+  opts: { role?: 'homeroom' | 'basic'; batch?: string | null } = {},
 ): Promise<ClassCodeRow | 'duplicate'> {
   const { data, error } = await sb().from('class_codes').insert({
     code: c.code,
@@ -586,6 +593,7 @@ export async function insertApplication(
     grade: c.grade, class_no: c.classNo,
     teacher_name: c.teacherName, teacher_phone: c.teacherPhone, teacher_email: c.teacherEmail,
     status: 'pending', applied_at: new Date().toISOString(),
+    applicant_role: opts.role ?? 'homeroom', apply_batch: opts.batch ?? null,
   }).select(CLASS_CODE_COLS).single()
   if ((error as { code?: string } | null)?.code === '23505') return 'duplicate'
   fail(error)
@@ -634,6 +642,28 @@ export async function approveClassCode(
   const row = cur as unknown as ClassCodeRow
   if (row.status !== 'active') throw new Error(`승인이 반영되지 않았습니다(코드 ${row.code}) — 다시 시도해 주세요.`)
   return { row, already: true }
+}
+
+/**
+ * 신청 승인 — 한 신청서로 함께 들어온 반(묶음, migration 013)은 **한 번에** 승인한다(체크리스트 3.19·3.20 — 기초학습 담당이 여러 반을
+ * 신청하면 메일 한 통에 반별 코드를 받는다). 누른 반은 `approveClassCode`(멱등 가드)로, 나머지는 묶음의 pending만 active로 바꾼다.
+ * 다른 탭이 일부만 승인했어도 남은 반을 마저 승인한다. `already`는 이 호출이 아무 반도 승인하지 않았을 때만 true(그때는 메일을 다시
+ * 보내지 않는다). `rows`는 묶음의 모든 반(학년·반 순) — 묶음이 아니면 그 반 하나.
+ */
+export async function approveApplication(id: string): Promise<{ rows: ClassCodeRow[]; already: boolean } | null> {
+  const r = await approveClassCode(id)
+  if (!r) return null
+  const batch = r.row.apply_batch
+  if (!batch) return { rows: [r.row], already: r.already }
+  const { data: upd, error } = await sb().from('class_codes')
+    .update({ status: 'active' }).eq('apply_batch', batch).eq('status', 'pending').select('id')
+  fail(error)
+  const { data: all, error: e2 } = await sb().from('class_codes')
+    .select(CLASS_CODE_COLS).eq('apply_batch', batch).order('grade').order('class_no')
+  fail(e2)
+  const rows = (all ?? []) as unknown as ClassCodeRow[]
+  if (rows.some(x => x.status !== 'active')) throw new Error(`승인이 반영되지 않았습니다(묶음 ${batch}) — 다시 시도해 주세요.`)
+  return { rows, already: r.already && (upd ?? []).length === 0 }
 }
 
 /** 명단 1줄. 신청 때 올라온 값은 고치지 않는다(틀렸으면 반려 = 삭제 후 재신청) — 바뀌는 것은 **빼기·되살리기**와
@@ -1138,4 +1168,81 @@ export async function sessionDetail(sessionId: string): Promise<{
     times: (st ?? []) as SentenceTimeRow[],
     scan: (sc as WritingScanRow | null) ?? null,
   }
+}
+
+// ---------- 선생님 계정 (migration 013 — 체크리스트 3.1·3.6) ----------
+// 계정은 학급을 갖지 않는다 — 학급은 class_codes.teacher_email로 찾는다(이메일 하나 = 반 여러 개, 기초학습 담당).
+// 이메일은 소문자로 다룬다(migration 013이 기존 학급 이메일을 소문자로 맞췄고, 신청·발급 스키마가 소문자로 받는다).
+
+export interface TeacherAccountRow {
+  email: string
+  /** null = 아직 비밀번호를 정하지 않음(링크만 받은 상태) */
+  password_hash: string | null
+  password_ver: number
+}
+
+export async function findTeacherAccount(email: string): Promise<TeacherAccountRow | null> {
+  const { data, error } = await sb().from('teacher_accounts')
+    .select('email, password_hash, password_ver').eq('email', email).maybeSingle()
+  fail(error)
+  return (data as TeacherAccountRow | null) ?? null
+}
+
+/** 계정 행이 없으면 만든다(비밀번호 없이). 이미 있으면 그대로 — 동시에 두 번 불러도 unique 충돌을 무시한다. */
+export async function ensureTeacherAccount(email: string): Promise<TeacherAccountRow> {
+  const { error } = await sb().from('teacher_accounts').upsert({ email }, { onConflict: 'email', ignoreDuplicates: true })
+  fail(error)
+  const row = await findTeacherAccount(email)
+  if (!row) throw new Error('선생님 계정을 만들지 못했습니다')
+  return row
+}
+
+/** 이 이메일로 승인된(active) 학급 — 선생님 페이지의 반 목록. 학년도 최신 → 학년 → 반 순 */
+export async function teacherClasses(email: string): Promise<ClassCodeRow[]> {
+  const { data, error } = await sb().from('class_codes').select(CLASS_CODE_COLS)
+    .eq('teacher_email', email).eq('status', 'active')
+    .order('school_year', { ascending: false }).order('grade').order('class_no')
+  fail(error)
+  return (data ?? []) as unknown as ClassCodeRow[]
+}
+
+/** 이 이메일의 가장 최근 링크 발급 시각(없으면 null) — 재발송 간격을 DB로 잰다(서버리스라 인스턴스 메모리는 못 믿는다) */
+export async function latestTeacherLinkAt(email: string): Promise<string | null> {
+  const { data, error } = await sb().from('teacher_links').select('created_at')
+    .eq('email', email).order('created_at', { ascending: false }).limit(1)
+  fail(error)
+  return (data?.[0]?.created_at as string | undefined) ?? null
+}
+
+/** 링크 한 장. 토큰 원문은 메일에만 있고 여기는 sha256만 넣는다(migration 013) */
+export async function insertTeacherLink(v: { tokenHash: string; email: string; purpose: 'setup' | 'reset'; expiresAt: string }): Promise<void> {
+  const { error } = await sb().from('teacher_links').insert({
+    token_hash: v.tokenHash, email: v.email, purpose: v.purpose, expires_at: v.expiresAt,
+  })
+  fail(error)
+}
+
+/** 링크를 열었을 때 화면에 보일 것 — 쓸 수 있는 링크면 { email, purpose }, 아니면 null. **소진하지 않는다**(메일 보안 검사기가 미리 연다) */
+export async function teacherLinkInfo(tokenHash: string): Promise<{ email: string; purpose: 'setup' | 'reset' } | null> {
+  const { data, error } = await sb().from('teacher_links').select('email, purpose, expires_at, used_at')
+    .eq('token_hash', tokenHash).maybeSingle()
+  fail(error)
+  if (!data || data.used_at || new Date(data.expires_at) <= new Date()) return null
+  return { email: data.email, purpose: data.purpose }
+}
+
+/** [저장] — 링크 소진과 비밀번호 저장을 한 트랜잭션으로(DB 함수 consume_teacher_link). 쓸 수 없는 링크면 null */
+export async function consumeTeacherLink(tokenHash: string, passwordHash: string): Promise<string | null> {
+  const { data, error } = await sb().rpc('consume_teacher_link', { p_token_hash: tokenHash, p_password_hash: passwordHash })
+  fail(error)
+  return (data as string | null) ?? null
+}
+
+/** 로그인한 선생님의 [비밀번호 바꾸기] — 지금 버전일 때만 바꾼다(그사이 다른 기기에서 바꿨으면 'stale'). 새 버전을 돌려준다 */
+export async function changeTeacherPassword(email: string, fromVer: number, passwordHash: string): Promise<number | 'stale'> {
+  const { data, error } = await sb().from('teacher_accounts')
+    .update({ password_hash: passwordHash, password_ver: fromVer + 1, updated_at: new Date().toISOString() })
+    .eq('email', email).eq('password_ver', fromVer).select('password_ver')
+  fail(error)
+  return data && data.length > 0 ? (data[0].password_ver as number) : 'stale'
 }

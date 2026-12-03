@@ -473,7 +473,7 @@ export function ResultSheet({
           </div>
         </div>
         <p className="mt-4 border-t border-line pt-2.5 text-[12px] text-ink-mute">
-          담임 {session.teacher_name} · {contactLabel(session.teacher_phone, session.teacher_email)}
+          선생님 {session.teacher_name} · {contactLabel(session.teacher_phone, session.teacher_email)}
           {' · '}
           {/* 법정대리인 동의 확인 기록(개인정보보호법 제22조의2). 명단 아동은 학급 신청일이다(검사할 때는 동의를 받지 않는다 — 2026-10-22).
               「기록 없음」은 도입 전 수집분, 명단 밖 직접 입력 아동, 관리자 직접 발급 학급의 아동이다(lib/db createSession `consentedAt`) */}
@@ -700,8 +700,8 @@ export function ResultSheet({
           {scan ? '스캔본과 이 스캔본을 보고 넣은 ' : '이 검사에 넣은 '}
           <b className="text-rec-deep">{writingLabel} 채점이 지워지고</b> 「스캔 대기」로 돌아가요.
           {scan && (scan.missing
-            ? ' 담임 선생님께 기록지를 다시 올려 달라고 알려 주세요(연락처는 맨 위).'
-            : ' 담임 선생님께 맞는 기록지를 올려 달라고 알려 주세요(연락처는 맨 위).')}
+            ? ' 선생님께 기록지를 다시 올려 달라고 알려 주세요(연락처는 맨 위).'
+            : ' 선생님께 맞는 기록지를 올려 달라고 알려 주세요(연락처는 맨 위).')}
         </p>
       </ConfirmDialog>
 

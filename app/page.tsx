@@ -14,30 +14,26 @@
 // 학급 코드는 세션 생성 성공 직후 별도 키에 저장돼, 같은 학급의 다음 아동은 코드가 채워진
 // 채로 시작한다(아동 정보는 절대 남기지 않는다 — lib/survey-state.ts 참고).
 //
-// 코드를 확인하면 블록으로 나뉜다 — 학급 코드 · 현재 검사 상황 · 검사할 학생 · 쓰기 기록지 인쇄 · 쓰기 스캔본 올리기 · 결과지 받기
-// (담당자 요청 2026-10-22). 아래 셋은 교사용이다. [결과지 받기]·[쓰기 스캔본 올리기]는 등록된 담임 메일로 학급 결과 화면 링크를
-// 보낼 뿐 이 화면에서 열리지 않는다 — 아동 앞 공용 기기라 그래야 한다(components/start/LinkByMail).
+// 코드를 확인하면 블록으로 나뉜다 — 학급 코드 · 현재 검사 상황 · 검사할 학생(담당자 요청 2026-10-22).
+// 선생님용 블록(쓰기 기록지 인쇄 · 쓰기 스캔본 올리기 · 결과지 받기)과 「스캔 대기 N명」 안내는 선생님 페이지(/teacher)로 옮겼다
+// (체크리스트 3.16 — 담당자 제안 2026-11-27 「선생님 페이지에서 모든 걸 다 할 수 있게」). 이 화면에는 그리로 가는 안내 한 줄만 둔다.
 //
 // 개인정보 수집·이용 안내와 법정대리인 동의 확인은 **신청할 때 한 번만** 받는다(담당자 요청 2026-10-22 「교사가 신청할 때 한 번만
 // 받고, 검사 실시할 때는 빼는게 어떨까?」) — 아동마다 받던 체크를 없앴다. 동의 확인 기록은 서버가 정한다(app/api/sessions —
 // 명단 아동은 학급 신청 시각, 명단 밖 아동은 기록 없음).
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Blip } from '@/components/Blip'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Select } from '@/components/Select'
-import { LinkByMail } from '@/components/start/LinkByMail'
-import { WritingSheetDialog } from '@/components/start/WritingSheetDialog'
 import { normBirth } from '@/lib/birth'
-import { gradeClassLabel, pad2 } from '@/lib/format'
+import { gradeClassLabel, pad2, roleLabel } from '@/lib/format'
 import { postJson } from '@/lib/http'
 import { hasHangul, qwertyFromHangul } from '@/lib/hangul-keys'
 import { clearState, loadClassCode, loadState, newState, saveClassCode, saveState, storageWritable } from '@/lib/survey-state'
 import { validBirthYmd, validChildNo, validClassCode, validGender, validName } from '@/lib/validate'
-import type { ScanTargetState } from '@/lib/scan-mapping'
-import type { SheetLayout } from '@/lib/writing-sheet'
 
 const inputCls = 'mt-1.5 h-[50px] w-full rounded-xl border-[1.5px] border-line bg-well px-4 text-base outline-none transition focus:border-blue focus:bg-white focus:ring-[3.5px] focus:ring-blue/15'
 const labelCls = 'mt-4 block text-[13px] font-bold text-ink-soft'
@@ -80,23 +76,19 @@ function FieldError({ id, msg }: { id: string; msg?: string }) {
 interface ClassInfo {
   schoolName: string; grade: number; classNo: number
   teacherName: string; teacherPhone: string | null; teacherEmail: string | null
+  /** 신청한 선생님의 역할 — 「담임」/「기초학습 담당」(배포 직후 옛 응답에는 없다) */
+  role?: 'homeroom' | 'basic'
 }
 
 /** verify-code 응답의 명단 1줄(childNo 없이 부를 때만 온다). */
 interface RosterChild {
   childNo: number; name: string; gender: '남' | '여'; birthYmd: string
   tested: 'submitted' | 'inProgress' | null
-  /** 최신 검사의 쓰기 상태 — 기록지 인쇄 창의 배지 */
-  writing: ScanTargetState | null
 }
 
-/** verify-code(childNo 없이) 응답 — 명단과 쓰기 기록지 인쇄 재료(스캔본 방식, 2026-09-30) */
+/** verify-code(childNo 없이) 응답 — 명단. 기록지 인쇄 재료(sheet)·스캔 대기 수도 오지만 이 화면은 쓰지 않는다(선생님 페이지가 쓴다) */
 interface CodeLookup extends ClassInfo {
   roster: RosterChild[]
-  /** 스캔본을 기다리는 아이 수 — 「현재 검사 상황」 블록이 「스캔 대기 N명」으로 알린다 */
-  scanPending: number
-  /** 기록지 QR의 반 표시와 쓰는 칸 모양(문항은 없다) */
-  sheet: { tag: string; layout: SheetLayout }
 }
 
 /** 확인 모달이 보여줄 내용. 두 모드가 신원을 얻는 경로는 다르지만(명단 복사 / 직접 입력)
@@ -140,11 +132,6 @@ export default function StartPage() {
    *  표시된 학급과 [결과지 받기]가 실제로 보내는 코드가 갈린다. */
   const [clsCode, setClsCode] = useState('')
   const [roster, setRoster] = useState<RosterChild[]>([])
-  // 쓰기 기록지 — 인쇄 창 재료와 스캔 대기 수. 코드 조회가 채우고 코드를 고치면 비운다(명단과 같은 수명).
-  const [sheet, setSheet] = useState<CodeLookup['sheet'] | null>(null)
-  const [scanPending, setScanPending] = useState(0)
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const closeSheet = useCallback(() => setSheetOpen(false), [])
   const [pick, setPick] = useState('') // 드롭다운에서 고른 아동 번호(Select 계약이 문자열)
   const [childNo, setChildNo] = useState('')
   const [name, setName] = useState('')
@@ -284,8 +271,6 @@ export default function StartPage() {
     setCls(r.data)
     setClsCode(target)
     setRoster(r.data.roster)
-    setSheet(r.data.sheet ?? null)
-    setScanPending(r.data.scanPending ?? 0)
     // 명단 반으로 넘어가면 고른 아이를 비운다 — 다른 학급에서 고른 번호가 남지 않게
     if (r.data.roster.length > 0) setPick('')
     setStep(r.data.roster.length > 0 ? 'roster' : 'direct')
@@ -343,7 +328,6 @@ export default function StartPage() {
         return
       }
       setCls(look.data); setClsCode(cleanCode); setRoster(look.data.roster)
-      setSheet(look.data.sheet ?? null); setScanPending(look.data.scanPending ?? 0)
       rosterNow = look.data.roster
     }
     const r = await postJson<ClassInfo & { alreadyTested: Confirmed['tested']; removedNo?: Confirmed['removedNo'] }>(
@@ -496,17 +480,13 @@ export default function StartPage() {
               // 코드를 고치면 화면에 걸린 명단은 다른 학급 것일 수 있으므로 첫 단계로 되돌린다.
               // 직접 입력 모드는 되돌리지 않는다 — 그 폼의 [확인]이 코드를 다시 조회하므로
               // 위험이 없고, 코드 오타를 고치려다 입력하던 칸이 접히는 편이 더 나쁘다.
-              // 어느 단계든 학급을 비우면 학급 블록과 교사용 블록이 사라진다 — [결과지 받기]의 「d***@exa***.com 로 보냈어요」는
-              // 고치기 전 코드의 학급 것이라, 남겨 두면 다른 학급 주소를 보며 메일함을 찾게 된다(LinkByMail은 학급 코드가 key다).
               if (step === 'roster') {
                 setStep('code'); setCls(null); setClsCode(''); setRoster([]); setPick('')
-                setSheet(null); setScanPending(0)
               } else if (step === 'direct') {
                 // 입력하던 칸은 두되 **고치기 전 학급의 명단은 버린다.** 남겨 두면 「명단에서 고르기」가 옛 반 명단을
                 // 보여 주고, 거기서 고른 번호로 **새 반의 같은 번호 아이** 세션이 만들어졌다(2026-10-12 점검 X1).
                 // 새 학급은 코드 칸 아래 [이 코드로 학급 불러오기](또는 코드 칸 Enter)나 [확인](verify)이 다시 받는다.
                 setCls(null); setClsCode(''); setRoster([]); setPick('')
-                setSheet(null); setScanPending(0)
               }
             }}
             className={`${inputCls} font-read mt-1.5 text-center text-xl tracking-[0.3em]`} />
@@ -537,11 +517,6 @@ export default function StartPage() {
             {roster.length > 0 && (
               <p className="mt-0.5 text-[13px] text-ink-soft">
                 명단 {roster.length}명 · 검사 완료 {roster.filter(r => r.tested === 'submitted').length}명
-              </p>
-            )}
-            {scanPending > 0 && (
-              <p className="mt-2 w-fit rounded-lg bg-amber/10 px-2.5 py-1 text-[12.5px] font-bold text-amber">
-                스캔 대기 {scanPending}명 · [쓰기 스캔본 올리기]로 올려 주세요
               </p>
             )}
           </section>
@@ -648,38 +623,12 @@ export default function StartPage() {
         )}
       </form>
 
-      {/* 교사용 블록 — 쓰기 기록지 인쇄 · 쓰기 스캔본 올리기 · 결과지 받기(담당자 요청 2026-10-22 — 종전에는 학급 배너 오른쪽의
-          작은 링크 둘이었고 스캔본은 결과지 화면에만 있어 찾지 못했다). 학급을 확인한 뒤에만 보인다.
-          버튼 이름은 승인 안내·메일이 가리키는 이름이다(lib/format `scanGuideLines`·`RESULTS_GUIDE_LINES`, lib/mail `resultsLinkMail`). */}
-      {current && (
-        <div className="mt-3 flex w-full flex-col gap-3">
-          {sheet && (
-            <section className="card p-5">
-              <h2 className={blockTitleCls}>쓰기 기록지</h2>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-                쓰기는 기록지에 해요. 검사 전에 아이마다 한 장씩 뽑아 나눠 주세요.
-              </p>
-              <button type="button" onClick={() => setSheetOpen(true)} className="btn-outline mt-3 h-[44px] w-full text-[14px]">
-                쓰기 기록지 인쇄
-              </button>
-            </section>
-          )}
-          <section className="card p-5">
-            <h2 className={blockTitleCls}>쓰기 스캔본</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-              아이들이 쓴 기록지를 한 파일로 스캔해 올려요. 담임 선생님 메일로 올리기 링크를 보내 드려요.
-            </p>
-            <LinkByMail key={clsCode} code={clsCode} purpose="scan" label="쓰기 스캔본 올리기" />
-          </section>
-          <section className="card p-5">
-            <h2 className={blockTitleCls}>결과지</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
-              채점이 끝난 학생의 결과지를 받아요. 담임 선생님 메일로 결과지 링크를 보내 드려요.
-            </p>
-            <LinkByMail key={clsCode} code={clsCode} purpose="results" label="결과지 받기" />
-          </section>
-        </div>
-      )}
+      {/* 선생님용 일(기록지 인쇄·스캔본 올리기·결과지 받기·명단 관리)은 선생님 페이지에서 한다(체크리스트 3.16). 아동 앞 공용 기기라
+          여기서는 그리로 가는 길만 둔다 — 들어가려면 선생님 이메일과 비밀번호가 필요하다 */}
+      <p className="mt-6 text-center text-[13px] text-ink-soft">
+        기록지 인쇄, 스캔본 올리기, 결과지 받기는{' '}
+        <a href="/teacher/login" className="font-bold text-blue underline underline-offset-2">선생님 페이지</a>에서 해요.
+      </p>
       <p className="mt-auto pt-6 text-center text-[12px] text-ink-mute">녹음된 목소리는 검사 확인 용도로만 사용돼요.</p>
 
       {/* [새로 시작] 확인 — 진행 중 검사를 버리는 동작이라 한 번 묻는다(위 confirmRestart 주석). */}
@@ -730,7 +679,7 @@ export default function StartPage() {
                   잘렸고(「…@example.c / om」), 그냥 접으면 하이픈에서 잘렸다(「e2e- / teacher@…」, 2026-10-08 야간
                   점검). 덩어리는 통째로 다음 줄로 가고, 칸보다 긴 주소만 그 안에서 접힌다(break-all). */}
               <p className="mt-0.5 text-[12.5px]">
-                담임 {confirm.cls.teacherName}
+                {roleLabel(confirm.cls.role)} {confirm.cls.teacherName}
                 {confirm.cls.teacherPhone && <> · {confirm.cls.teacherPhone}</>}
                 {confirm.cls.teacherEmail && (
                   <> · <span className="inline-block max-w-full break-all">{confirm.cls.teacherEmail}</span></>
@@ -802,12 +751,6 @@ export default function StartPage() {
         </ConfirmDialog>
       )}
       <LoadingOverlay show={busy && !confirm} />
-      {sheetOpen && cls && sheet && (
-        <WritingSheetDialog onClose={closeSheet}
-          cls={{ schoolName: cls.schoolName, grade: cls.grade, classNo: cls.classNo }}
-          tag={sheet.tag} layout={sheet.layout}
-          roster={roster.map(r => ({ childNo: r.childNo, name: r.name, writing: r.writing }))} />
-      )}
     </main>
   )
 }

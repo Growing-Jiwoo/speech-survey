@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   maskEmail, evaluateSession, finalResultOf, scoreInputFor, buildChildren, latestSession, childVerdict, representativeSession,
-  summarize, sheetsFileName, latestScored, sessionLabel, awaitsScanWriting, scanTargetSession, scanTargets,
+  summarize, summaryVerdict, sheetsFileName, latestScored, sessionLabel, awaitsScanWriting, scanTargetSession, scanTargets,
   termGroups, defaultTerm, type ResultsSessionRow,
 } from '@/lib/results'
 
@@ -261,7 +261,7 @@ describe('대표 검사 — 접힌 행·판정·정렬·요약이 같은 검사�
     expect(representativeSession(c)?.id).toBe('a2')
     expect(childVerdict(c)).toBeNull()
     expect(latestScored(c)?.id).toBe('a1')
-    expect(summarize([c])).toEqual({ tested: 1, scored: 0, scoring: 1, scanWait: 0, unsubmitted: 0, risk: 0, caution: 0, untested: 0, downloadable: 1 })
+    expect(summarize([c])).toEqual({ tested: 1, scored: 0, scoring: 1, scanWait: 0, unsubmitted: 0, risk: 0, caution: 0, good: 0, untested: 0, downloadable: 1 })
   })
   it('제출된 검사가 하나도 없으면 최신 검사가 대표다', () => {
     const [c] = buildChildren([], [
@@ -332,7 +332,21 @@ describe('summarize — 상단 한 줄', () => {
         row({ id: 's5', child_no: 5, sentence_scores: READ_SCORED.sentence_scores,  // scoring
           recordings: [{ item_code: 'p_rw_meaning' }] }),
       ])
-    expect(summarize(c)).toEqual({ tested: 4, scored: 2, risk: 1, caution: 0, scoring: 1, scanWait: 0, unsubmitted: 1, untested: 1, downloadable: 2 })
+    expect(summarize(c)).toEqual({ tested: 4, scored: 2, risk: 1, caution: 0, good: 1, scoring: 1, scanWait: 0, unsubmitted: 1, untested: 1, downloadable: 2 })
+  })
+  it('판정 필터는 요약과 같은 기준으로 아이를 고른다 — 채점 완료만, 채점 중·미제출·미실시는 어느 판정에도 들지 않는다', () => {
+    const c = buildChildren(
+      [{ child_no: 1, child_name: 'a', gender: '여' }, { child_no: 2, child_name: 'b', gender: '남' }, { child_no: 3, child_name: 'c', gender: '남' }],
+      [
+        row({ id: 's1', child_no: 1, ...READ_SCORED, ...WRITE_SCORED }),
+        row({ id: 's2', child_no: 2, ...ALL_SCORED_FAIL }),
+        row({ id: 's4', child_no: 4, submitted_at: null }),
+        row({ id: 's5', child_no: 5, sentence_scores: READ_SCORED.sentence_scores, recordings: [{ item_code: 'p_rw_meaning' }] }),
+      ])
+    const s = summarize(c)
+    const count = (v: 'risk' | 'caution' | 'good') => c.filter(x => summaryVerdict(x) === v).length
+    expect([count('risk'), count('caution'), count('good')]).toEqual([s.risk, s.caution, s.good])
+    expect(c.filter(x => summaryVerdict(x) === null).map(x => x.childNo).sort()).toEqual([3, 4, 5])
   })
   it('[REGRESSION] 중단된 재검사가 있어도 「채점 완료」로 센다 — 버튼이 내려받는 것과 같은 기준', () => {
     const c = buildChildren([], [
@@ -341,7 +355,7 @@ describe('summarize — 상단 한 줄', () => {
     ])
     // 칸은 겹치지 않는다 — 이 아이는 「채점 완료」에만 센다(미제출로 두 번 세지 않는다).
     // Fail도 대표 검사(1차) 판정으로 센다 — 받는 결과지가 1차 FAIL인데 Fail 0으로 세지 않는다(2026-10-12 점검)
-    expect(summarize(c)).toEqual({ tested: 1, scored: 1, risk: 1, caution: 0, scoring: 0, scanWait: 0, unsubmitted: 0, untested: 0, downloadable: 1 })
+    expect(summarize(c)).toEqual({ tested: 1, scored: 1, risk: 1, caution: 0, good: 0, scoring: 0, scanWait: 0, unsubmitted: 0, untested: 0, downloadable: 1 })
   })
 })
 
@@ -525,7 +539,7 @@ describe('summarize — 스캔 대기·받을 수 있는 수', () => {
       row({ id: 'd', child_no: 4, ...UPLOADED, ...READ_SCORED }),             // 채점 중(쓰기 남음)
       row({ id: 'e', child_no: 5, ...UPLOADED, ...READ_SCORED, ...WRITE_SCORED }), // 채점 완료
     ])
-    expect(summarize(c)).toEqual({ tested: 5, scored: 2, scoring: 1, scanWait: 2, unsubmitted: 0, risk: 0, caution: 0, untested: 0, downloadable: 4 })
+    expect(summarize(c)).toEqual({ tested: 5, scored: 2, scoring: 1, scanWait: 2, unsubmitted: 0, risk: 0, caution: 0, good: 2, untested: 0, downloadable: 4 })
   })
   it('칸의 합은 검사 인원과 같다 — 한 아이를 두 칸에 세지 않는다', () => {
     const c = buildChildren([], [

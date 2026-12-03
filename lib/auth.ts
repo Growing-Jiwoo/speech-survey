@@ -1,4 +1,4 @@
-// lib/auth.ts — HMAC 토큰(관리자 쿠키·세션 스코프) + 상수시간 비교. Web Crypto만 사용(Edge·Node 공용).
+// lib/auth.ts — HMAC 토큰(관리자 쿠키·세션 스코프·결과지 링크·선생님 출입증) + 상수시간 비교. Web Crypto만 사용(Edge·Node 공용).
 const enc = new TextEncoder()
 
 function toHex(buf: ArrayBuffer): string {
@@ -103,3 +103,34 @@ export async function verifyResultsToken(token: string, secret: string): Promise
 }
 
 export const ADMIN_COOKIE = 'admin_token'
+
+/** 선생님 출입증 수명 — 들어간 지 3시간이면 다시 로그인한다(사용자 확정 2026-11-27, 담당자 확인 2026-11-29). 학생과 함께 쓰는
+ *  기기에 열어 둔 채 남지 않게. 토큰 만료와 쿠키 maxAge가 이 값 하나를 쓴다. */
+export const TEACHER_TTL_MS = 3 * 3600_000
+export const TEACHER_COOKIE = 'teacher_token'
+
+const hexOf = (s: string) => toHex(enc.encode(s).buffer as ArrayBuffer)
+const fromHex = (h: string) => new TextDecoder().decode(new Uint8Array((h.match(/../g) ?? []).map(b => parseInt(b, 16))))
+
+/**
+ * 선생님 출입증 `${hex(이메일)}.${비밀번호 버전}.${만료ms}.${HMAC('teacher:' + 앞 셋)}`.
+ * - 서명 키는 관리자·결과지 토큰과 같은 SESSION_SECRET이다. HMAC 입력 앞에 `teacher:`를 붙이고 조각 수(4)도 달라서, 같은 키로 만든
+ *   관리자 쿠키(조각 3, `만료.jti` 서명)나 결과지 토큰이 선생님 출입증으로 통과하지 않고 그 반대도 같다(체크리스트 3.4).
+ * - 비밀번호 버전(`teacher_accounts.password_ver`)을 싣는다 — 비밀번호를 바꾸면 라우트(lib/teacher `currentTeacher`)가 그 전
+ *   출입증을 거른다. 이것 말고 폐기 수단은 관리자 토큰과 같다(SESSION_SECRET 회전).
+ */
+export async function createTeacherToken(email: string, ver: number, secret: string, ttlMs = TEACHER_TTL_MS): Promise<string> {
+  const body = `${hexOf(email)}.${ver}.${Date.now() + ttlMs}`
+  return `${body}.${await hmacHex(`teacher:${body}`, secret)}`
+}
+
+/** 검증 통과 시 { email, ver, exp }, 아니면 null(만료·변조·형식 오류를 구분하지 않는다). exp는 만료 시각(ms) */
+export async function verifyTeacherToken(token: string, secret: string): Promise<{ email: string; ver: number; exp: number } | null> {
+  const parts = token.split('.')
+  if (parts.length !== 4) return null
+  const [eh, ver, exp, sig] = parts
+  if (!/^(?:[0-9a-f]{2})+$/.test(eh) || !/^\d+$/.test(ver) || !sig) return null
+  if (!(Number(exp) >= Date.now())) return null // NaN 포함 거부
+  if (!timingSafeEqualHex(await hmacHex(`teacher:${eh}.${ver}.${exp}`, secret), sig)) return null
+  return { email: fromHex(eh), ver: Number(ver), exp: Number(exp) }
+}

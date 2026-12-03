@@ -51,14 +51,15 @@ const optionalPhone = z.string().max(60).default('')
   .refine(s => s === '' || PHONE_RE.test(s), '전화번호 형식이 올바르지 않아요.')
   .transform(s => s.replace(/-/g, ''))
 const optionalEmail = z.string().max(60).default('')
-  .transform(s => s.trim())
+  .transform(s => s.trim().toLowerCase())
   .refine(s => s === '' || EMAIL_RE.test(s), '이메일 형식이 올바르지 않아요.')
 
 /** 필수 이메일 + trim. 엑셀·메일 클라이언트에서 그대로 붙여넣으면 앞뒤 공백이 따라오기 쉬운데
  *  EMAIL_RE는 완전 앵커라 trim 없이는 그 공백만으로 거부된다 — applySchema에서 이메일은
- *  승인 코드를 받는 유일한 경로라 이 오탐이 특히 치명적이라 별도로 둔다. */
+ *  승인 코드를 받는 유일한 경로라 이 오탐이 특히 치명적이라 별도로 둔다.
+ *  소문자로 맞춘다 — 이 이메일이 선생님 페이지 로그인 아이디다(migration 013, 대소문자만 다른 같은 메일이 계정 둘로 갈리지 않게). */
 const requiredEmail = z.string().max(60)
-  .transform(s => s.trim())
+  .transform(s => s.trim().toLowerCase())
   .pipe(z.string().regex(EMAIL_RE, '이메일 형식이 올바르지 않아요.'))
 
 /** 문자열 정규화: trim + 연속 공백 1칸 (기존 라우트 cleanStr와 동일 규칙). */
@@ -179,25 +180,60 @@ export const rosterChildSchema = z.object({
 })
 export type RosterChildInput = z.infer<typeof rosterChildSchema>
 
-/** POST /api/apply 바디 — 교사 신청. 직접 발급과 달리 **이메일이 필수**다:
- *  승인 메일이 유일한 코드 전달 경로라서다(신청 완료 화면은 코드를 보여주지 않는다 — 스펙). */
-export const applySchema = classCodeFields.extend({
-  // 신청 학년은 lib/format `APPLY_GRADES` 하나로 정한다(지금 1~6학년 — 담당자 확정 2026-11-29). 화면 선택지만 줄이면 공개 라우트로 들어온다.
+/** 신청서의 반 하나 — 학년·반·명단. 신청 학년은 lib/format `APPLY_GRADES` 하나로 정한다(지금 1~6학년 — 담당자 확정 2026-11-29).
+ *  화면 선택지만 줄이면 공개 라우트로 들어온다. */
+const applyClassSchema = z.object({
   grade: gradeSchema.refine(g => APPLY_GRADES.includes(g), '신청할 수 없는 학년이에요.'),
-  teacherEmail: requiredEmail,
+  classNo: classNoSchema,
   // .max(99)는 child_no 범위(1~99)+중복 검사로 보면 도달 불가능해 보이지만, zod는 array().max()를
   // refine보다 먼저 평가한다 — 수천 행짜리 잘못된 파일이 Set 중복 검사를 돌기 전에 여기서 바로 끊긴다.
   roster: z.array(rosterChildSchema).min(1, '학생을 한 명 이상 등록해 주세요.').max(99)
     .refine(r => new Set(r.map(c => c.childNo)).size === r.length,
       '같은 번호가 두 번 있어요.'),
 })
+
+/** 한 신청서의 반 수 상한 — 기초학습 담당이 한 학교의 여러 학년 반을 맡아도 넉넉하게. 공개 라우트라 상한을 둔다 */
+export const APPLY_MAX_CLASSES = 30
+
+/** POST /api/apply 바디 — 교사 신청. 직접 발급과 달리 **이메일이 필수**다:
+ *  승인 메일이 유일한 코드 전달 경로라서다(신청 완료 화면은 코드를 보여주지 않는다 — 스펙).
+ *  신청하는 선생님의 역할(`role`)과 반 목록(`classes`)을 받는다(체크리스트 3.17 — 담당자 요청 2026-11-29 「기초학습 담당 선생님은
+ *  여러 반을 한 번에」). 담임은 한 반, 기초학습 담당은 여러 반. 배포 전에 열어 둔 옛 신청서(한 반짜리 `grade`·`classNo`·`roster`)도
+ *  담임 한 반으로 받는다. */
+export const applySchema = z.preprocess(
+  b => (b && typeof b === 'object' && !('classes' in b) && 'roster' in b)
+    ? { ...b, classes: [{ grade: (b as { grade?: unknown }).grade, classNo: (b as { classNo?: unknown }).classNo, roster: (b as { roster?: unknown }).roster }] }
+    : b,
+  classCodeFields.omit({ grade: true, classNo: true }).extend({
+    teacherEmail: requiredEmail,
+    role: z.enum(['homeroom', 'basic']).default('homeroom'),
+    classes: z.array(applyClassSchema).min(1, '반을 하나 이상 등록해 주세요.').max(APPLY_MAX_CLASSES)
+      .refine(cs => new Set(cs.map(c => `${c.grade}-${c.classNo}`)).size === cs.length, '같은 반이 두 번 있어요.'),
+  }).refine(d => d.role === 'basic' || d.classes.length === 1, '담임 신청은 한 반만 할 수 있어요.'),
+)
 export type ApplyInput = z.infer<typeof applySchema>
 
 /** POST /api/sessions/verify-code 바디. childNo가 없으면 시작 화면이 드롭다운용 명단을
  *  요청하는 것이고, 있으면 "명단에 없는 학생" 폴백이 그 번호 하나의 중복 검사 상태를 묻는 것이다. */
 export const verifyCodeSchema = z.object({ code: classCodeSchema, childNo: childNoSchema.optional() })
 
-/** POST /api/results/request 바디 — 교사 결과지 링크 요청. 코드와 버튼 종류(`purpose` — 결과지 받기 / 쓰기 스캔본 올리기,
- *  2026-10-22. 없으면 결과지 — 옛 화면)만 받는다. 이메일은 받지 않는다 — 요청자가 주소를 정할 수 있으면 코드가 곧 결과지
- *  열쇠가 된다(스펙 2026-09-22 「왜 매직링크인가」). */
-export const resultsRequestSchema = z.object({ code: classCodeSchema, purpose: z.enum(['results', 'scan']).default('results') })
+
+// ---------- 선생님 페이지 (체크리스트 3단계) ----------
+
+/** 비밀번호 규칙 — 8자 이상(사용자 확정 2026-11-27, 담당자에게 보낸 자료 2쪽). 상한은 해시 비용을 묶는 선이다 */
+export const TEACHER_PW_MIN = 8
+const newTeacherPassword = z.string()
+  .min(TEACHER_PW_MIN, `비밀번호는 ${TEACHER_PW_MIN}자 이상으로 정해 주세요.`).max(128, '비밀번호가 너무 길어요.')
+/** 로그인 아이디 = 신청할 때 적은 이메일(소문자) */
+const teacherEmailSchema = requiredEmail
+
+export const teacherLoginSchema = z.object({ email: teacherEmailSchema, password: z.string().min(1).max(128) })
+export const teacherLinkRequestSchema = z.object({ email: teacherEmailSchema })
+/** 링크 토큰은 32바이트 base64url(43자) — lib/teacher `newLinkToken` */
+export const TEACHER_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
+export const teacherSetPasswordSchema = z.object({ token: z.string().regex(TEACHER_LINK_TOKEN_RE), password: newTeacherPassword })
+export const teacherChangePasswordSchema = z.object({ current: z.string().min(1).max(128), password: newTeacherPassword })
+
+/** 선생님 페이지 [학생 추가] 바디(`POST /api/results/<토큰>/roster`, 체크리스트 3.14 — 담당자 요청 2026-11-29). 법정대리인 동의 확인은
+ *  필수다 — 신청 때 함께 올라온 아이와 같은 근거를 이 아이도 갖게(검사 중 「명단에 추가」와 같은 규칙, migration 009 consented_at). */
+export const rosterAddSchema = z.object({ add: rosterChildSchema, consent: z.literal(true) })

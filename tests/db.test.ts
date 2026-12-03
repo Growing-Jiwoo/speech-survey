@@ -82,7 +82,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 import {
-  approveClassCode, childTestState, classResults, countSessionRecordings, createSession, deleteClassCode, deleteSession, exportSessions, findClassCode, findClassCodeById, insertApplication, insertClassCode, isLoginLocked, listClassCodes, listRoster, listSessions, rosterWithTested, saveScores, sessionDetail, sessionState, submitSession, updateClassCodeEmail, updateSessionIdentity, uploadRecording, addRosterChild, setRosterRemoved, listRosterAll,
+  approveApplication, approveClassCode, childTestState, classResults, countSessionRecordings, createSession, deleteClassCode, deleteSession, exportSessions, findClassCode, findClassCodeById, insertApplication, insertClassCode, isLoginLocked, listClassCodes, listRoster, listSessions, rosterWithTested, saveScores, sessionDetail, sessionState, submitSession, updateClassCodeEmail, updateSessionIdentity, uploadRecording, addRosterChild, setRosterRemoved, listRosterAll,
   saveWriting, scanUploadTarget, latestSubmittedSessionId, uploadScanObject, upsertWritingScan, removeScanObjects, signedScanUrl, unlinkWritingScan,
   restoreWritingScan, scanUploadedAt,
   type ClassCodeRow,
@@ -414,7 +414,7 @@ const CLASS_CODE: ClassCodeRow = {
   grade: 3, class_no: 5,
   teacher_name: '김담임', teacher_phone: '01011112222', teacher_email: 'teacher@test.kr',
   created_at: '2026-01-01T00:00:00Z',
-  status: 'active', applied_at: null, apply_seq: 1, school_year: 2026,
+  status: 'active', applied_at: null, apply_seq: 1, school_year: 2026, applicant_role: 'homeroom', apply_batch: null,
 }
 
 describe('insertApplication — pending 코드 + 명단', () => {
@@ -506,6 +506,33 @@ describe('approveClassCode — pending → active (멱등)', () => {
     enqueue('class_codes', { data: [], error: null })
     enqueue('class_codes', { data: null, error: null })
     expect(await approveClassCode(CLASS_CODE.id)).toBeNull()
+  })
+})
+
+describe('approveApplication — 묶음 승인(체크리스트 3.19)', () => {
+  it('묶음이면 누른 반과 함께 나머지 pending 반도 active로 바꾸고, 모든 반을 학년·반 순으로 돌려준다', async () => {
+    const A = { ...CLASS_CODE, status: 'active' as const, apply_batch: 'b1' }
+    const B = { ...A, id: '22222222-2222-4222-8222-222222222222', code: 'ZZZ999', grade: 2 }
+    enqueue('class_codes', { data: [A], error: null })            // 누른 반(approveClassCode)
+    enqueue('class_codes', { data: [{ id: B.id }], error: null })  // 묶음의 나머지 pending
+    enqueue('class_codes', { data: [A, B], error: null })         // 묶음 전체
+    expect(await approveApplication(CLASS_CODE.id)).toEqual({ rows: [A, B], already: false })
+    expect(eqCallsByTable.get('class_codes')).toEqual([
+      ['id', CLASS_CODE.id], ['status', 'pending'], ['apply_batch', 'b1'], ['status', 'pending'], ['apply_batch', 'b1'],
+    ])
+  })
+  it('묶음이 아니면 그 반 하나', async () => {
+    const A = { ...CLASS_CODE, status: 'active' as const }
+    enqueue('class_codes', { data: [A], error: null })
+    expect(await approveApplication(CLASS_CODE.id)).toEqual({ rows: [A], already: false })
+  })
+  it('[REGRESSION] 이미 모두 승인된 묶음이면 already:true — 메일을 다시 보내지 않는다', async () => {
+    const A = { ...CLASS_CODE, status: 'active' as const, apply_batch: 'b1' }
+    enqueue('class_codes', { data: [], error: null })     // 누른 반은 이미 active
+    enqueue('class_codes', { data: A, error: null })      // 재조회
+    enqueue('class_codes', { data: [], error: null })     // 나머지도 이미 active
+    enqueue('class_codes', { data: [A], error: null })
+    expect((await approveApplication(CLASS_CODE.id))?.already).toBe(true)
   })
 })
 

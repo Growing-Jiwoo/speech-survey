@@ -3,10 +3,11 @@
 //
 // 이 앱이 보내는 메일은 세 종류다:
 //  ① 새 신청 알림 → 관리자        ② 승인·학급 코드 안내 → 교사
-//  ③ 결과지 링크 → 교사(학급 코드에 등록된 주소로만)
+//  ③ 선생님 페이지 비밀번호 정하기 링크 → 교사(학급에 등록된 주소로만)
+// (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
-import { RESULTS_GUIDE_LINES, SCAN_GUIDE_TITLE, classPhrase, gradeClassLabel, scanGuideLines, writingNoticeLead, type WritingNotice } from './format'
+import { RESULTS_GUIDE_LINES, SCAN_GUIDE_TITLE, START_GUIDE_LINES, classesPhrase, gradeClassLabel, roleLabel, scanGuideLines, teacherPageLines, writingNoticeLead, type ApprovalNotice } from './format'
 
 const ENDPOINT = 'https://api.resend.com/emails'
 
@@ -95,12 +96,12 @@ const C = {
 const FONT = `-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif`
 
 /** 꼬리말 — 이 메일이 왜 이 주소로 왔는지. 메일마다 받는 주소의 출처가 다르다: 승인 안내는 교사가 신청서에 적은
- *  주소, 결과지 링크는 학급에 등록된 담임 주소(관리자가 직접 발급한 학급은 신청이 없다), 신청 알림은 관리자 알림
- *  주소다. 셋 다 「신청하신 주소로」라고 적어 관리자 알림·직접 발급 학급의 결과지 메일이 틀린 말을 했다(2026-10-12 점검). */
+ *  주소, 비밀번호 링크는 학급에 등록된 선생님 주소(관리자가 직접 발급한 학급은 신청이 없다), 신청 알림은 관리자 알림
+ *  주소다. 모두 「신청하신 주소로」라고 적어 관리자 알림·직접 발급 학급의 메일이 틀린 말을 했다(2026-10-12 점검). */
 const FOOTER = {
   applied: '이 메일은 신청하신 주소로 발송됐습니다.',
-  teacher: '이 메일은 학급에 등록된 담임 선생님 주소로 발송됐습니다.',
   admin: '이 메일은 관리자 알림 주소로 발송됐습니다.',
+  account: '이 메일은 학급에 등록된 선생님 주소로 발송됐습니다.',
 } as const
 
 /** 메일 골격 — 이름표(누가 보낸 메일인지)를 위에 두고 본문을 감싼다. 교사가 받은 편지함에서
@@ -123,8 +124,12 @@ const UL = (items: string[]) => `<ul style="margin:0;padding:0 0 0 18px;font-siz
 /** ① 새 신청이 들어왔을 때 관리자에게 */
 export function applyNoticeMail(v: {
   schoolName: string; grade: number; classNo: number; teacherName: string; childCount: number; adminUrl: string
+  /** 한 신청서의 반 수(기초학습 담당은 여럿) — 둘 이상이면 「외 N개 반」. 학생 수는 모든 반 합 */
+  classCount?: number
+  role?: 'homeroom' | 'basic'
 }): Mail {
-  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
+  const more = (v.classCount ?? 1) > 1 ? ` 외 ${(v.classCount ?? 1) - 1}개 반` : ''
+  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}${more}`
   return {
     to: '', // 호출부가 관리자 주소를 채운다
     subject: `[읽기 선별검사] 새 신청 — ${where} ${v.teacherName} 선생님 (${v.childCount}명)`,
@@ -136,7 +141,7 @@ export function applyNoticeMail(v: {
         border:1px solid ${C.line};border-radius:10px;padding:4px">
         <tr><td style="padding:8px 16px 4px 14px;color:${C.mute};white-space:nowrap">학급</td>
             <td style="padding:8px 14px 4px 0"><b>${escapeHtml(where)}</b></td></tr>
-        <tr><td style="padding:4px 16px 4px 14px;color:${C.mute};white-space:nowrap">담임</td>
+        <tr><td style="padding:4px 16px 4px 14px;color:${C.mute};white-space:nowrap">${roleLabel(v.role)}</td>
             <td style="padding:4px 14px 4px 0">${escapeHtml(v.teacherName)} 선생님</td></tr>
         <tr><td style="padding:4px 16px 10px 14px;color:${C.mute};white-space:nowrap">등록 학생</td>
             <td style="padding:4px 14px 10px 0">${v.childCount}명</td></tr>
@@ -155,85 +160,95 @@ export function applyNoticeMail(v: {
  *
  *  문의처는 「담당자에게 문의」까지만 적는다(사용자 확정 2026-09-22) — 연락처 값을 앱에 두지
  *  않는다. 교사는 코드를 전달받은 경로(담당자)를 이미 알고 있다. 이 방침은 approvalNoticeText
- *  (lib/format.ts)·결과 링크 메일(resultsLinkMail)·결과 페이지 만료 화면이 함께 따른다. */
-export function approvedMail(v: {
-  teacherName: string; schoolName: string; grade: number; classNo: number
-  code: string; surveyUrl: string; writing: WritingNotice
+ *  (lib/format.ts)·비밀번호 링크 메일(teacherLinkMail)·결과 페이지 만료 화면이 함께 따른다. */
+export function approvedMail(v: ApprovalNotice & {
+  /** [비밀번호 정하기] 링크(7일) — 아직 비밀번호를 정하지 않은 선생님에게만(체크리스트 3.21). 메일에만 싣고 평문·복사 문구에는 없다 */
+  passwordUrl?: string
 }): Mail {
-  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
-  return {
-    to: '', // 호출부가 교사 주소를 채운다
-    subject: `[읽기 선별검사] ${where} 학급 코드 ${v.code}`,
-    html: WRAP(`
-      <p style="margin:0 0 6px">${escapeHtml(v.teacherName)} 선생님, 안녕하십니까.</p>
-      <p style="margin:0 0 20px">${escapeHtml(classPhrase(v.schoolName, v.grade, v.classNo))}의 읽기 선별검사 신청을 확인했습니다.<br>
-        아래 학급 코드로 검사를 시작하실 수 있습니다.</p>
-
+  const one = v.classes.length === 1
+  const first = v.classes[0]
+  const where = one ? `${v.schoolName} ${gradeClassLabel(first.grade, first.classNo)}` : `${v.schoolName} ${v.classes.length}개 반`
+  const teacherUrl = `${v.surveyUrl}/teacher`
+  const many = v.writings.length > 1
+  const codeBox = one ? `
       <div style="border:1.5px solid ${C.blue};background:${C.blueWell};border-radius:12px;
         padding:16px 18px;margin:0 0 20px">
         <p style="margin:0 0 6px;font-size:12px;font-weight:800;color:${C.blue};letter-spacing:.04em">학급 코드</p>
         <p style="margin:0;font-size:32px;font-weight:800;letter-spacing:.1em"
-          translate="no">${escapeHtml(v.code)}</p>
+          translate="no">${escapeHtml(first.code)}</p>
         <p style="margin:6px 0 0;font-size:12.5px;color:${C.soft}">${escapeHtml(where)}</p>
-      </div>
+      </div>` : `
+      <div style="border:1.5px solid ${C.blue};background:${C.blueWell};border-radius:12px;
+        padding:14px 18px;margin:0 0 20px">
+        <p style="margin:0 0 8px;font-size:12px;font-weight:800;color:${C.blue};letter-spacing:.04em">학급 코드</p>
+        <table style="border-collapse:collapse;font-size:15px">${v.classes.map(c => `
+          <tr><td style="padding:3px 18px 3px 0;color:${C.soft}">${escapeHtml(gradeClassLabel(c.grade, c.classNo))}</td>
+              <td style="padding:3px 0;font-size:20px;font-weight:800;letter-spacing:.08em" translate="no">${escapeHtml(c.code)}</td></tr>`).join('')}
+        </table>
+      </div>`
+  return {
+    to: '', // 호출부가 교사 주소를 채운다
+    subject: one ? `[읽기 선별검사] ${where} 학급 코드 ${first.code}` : `[읽기 선별검사] ${where} 학급 코드`,
+    html: WRAP(`
+      <p style="margin:0 0 6px">${escapeHtml(v.teacherName)} 선생님, 안녕하십니까.</p>
+      <p style="margin:0 0 20px">${escapeHtml(classesPhrase(v.schoolName, v.classes))}의 읽기 선별검사 신청을 확인했습니다.<br>
+        아래 학급 코드로 검사를 시작하실 수 있습니다.</p>
+      ${codeBox}
 
       <p style="margin:0;font-size:14px;color:${C.mute}">검사 주소</p>
       <p style="margin:2px 0 0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.surveyUrl)}"
         style="color:${C.blue};word-break:break-all">${escapeHtml(v.surveyUrl)}</a></p>
 
+      ${H('선생님 페이지')}
+      ${UL(teacherPageLines(teacherUrl, { withButton: !!v.passwordUrl }).map(escapeHtml))}
+      ${v.passwordUrl ? `
+      <p style="margin:12px 0 0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.passwordUrl)}"
+        style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;
+        display:inline-block;font-weight:700;font-size:14px">비밀번호 정하기</a></p>
+      <p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번 쓸 수 있습니다.</p>` : ''}
+
       ${H('시작하는 방법')}
-      ${UL([
-        '검사 주소로 들어가 학급 코드를 입력합니다.',
-        '등록하신 학생 명단이 나옵니다. 검사할 학생을 골라 주시기 바랍니다.',
-        '이름·생년월일을 확인하고 검사를 시작합니다.',
-      ])}
+      ${UL([...START_GUIDE_LINES])}
 
       ${H(SCAN_GUIDE_TITLE)}
-      ${UL(scanGuideLines(v.writing.kind))}
-      <p style="margin:12px 0 6px;font-size:14px;color:${C.soft};line-height:1.75">${escapeHtml(writingNoticeLead(v.writing))}</p>
+      ${UL(scanGuideLines(v.writings.map(w => w.kind)))}
+      ${v.writings.map(w => `
+      <p style="margin:12px 0 6px;font-size:14px;color:${C.soft};line-height:1.75">${escapeHtml(writingNoticeLead(w, { withGrade: many }))}</p>
       <ol style="margin:0;padding:0 0 0 26px;font-size:15px;line-height:1.8">${
-        v.writing.items.map(t => `<li style="margin:0 0 2px">${escapeHtml(t)}</li>`).join('')}</ol>
+        w.items.map(t => `<li style="margin:0 0 2px">${escapeHtml(t)}</li>`).join('')}</ol>`).join('')}
 
       ${H('결과지 받는 방법')}
       ${UL([...RESULTS_GUIDE_LINES])}
 
       <p style="margin:24px 0 0;padding:12px 14px;background:${C.well};border:1px solid ${C.line};
         border-radius:10px;font-size:13px;color:${C.soft};line-height:1.7">
-        <b>이 메일을 보관해 주시기 바랍니다.</b> 학급 코드는 이 메일로만 전달되고,<br>
-        다시 받으려면 담당자에게 문의하셔야 합니다.</p>`, FOOTER.applied),
+        <b>이 메일을 보관해 주시기 바랍니다.</b> 학급 코드는 선생님 페이지에서도 확인하실 수 있습니다.</p>`, FOOTER.applied),
   }
 }
 
-/** ③ 교사가 시작 화면의 [결과지 받기]·[쓰기 스캔본 올리기]를 눌렀을 때 — 학급 결과 페이지 링크(14일).
- *  두 버튼은 **같은 화면**(결과지 받기와 스캔본 올리기가 함께 있다)으로 가고, 메일의 제목·버튼만 다르다(`purpose`).
- *  스캔본 링크는 화면 주소에 `?scan=1`이 붙는다 — 올릴 기록지가 없으면 화면이 그렇다고 알린다(app/results).
- *  스캔본 버튼은 담당자 요청(2026-10-22) 「쓰기 스캔본을 업로드할 수 있는 곳」이고, 시작 화면에서 바로 올리지 않고 메일 링크로
- *  보내는 것은 담당자 확정(같은 날 — 사용자의 「이메일에 링크를 첨부하는 방식으로 할게」에 담당자 「알겠어!!」, 회신은 사용자 전달.
- *  코드만으로 올리게 하면 아이 앞 기기에서 아동 기록에 그림을 올릴 수 있다).
- *  이메일은 `class_codes.teacher_email`로만 간다(호출부가 채운다). 문의처는 「담당자에게 문의」까지
- *  (사용자 확정 2026-09-22). */
-export function resultsLinkMail(v: {
-  teacherName: string; schoolName: string; grade: number; classNo: number; resultsUrl: string
-  purpose?: 'results' | 'scan'
-}): Mail {
-  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
-  const scan = v.purpose === 'scan'
+/** ③ 선생님 페이지 [비밀번호 정하기] 링크 — 로그인 화면의 「처음 오셨거나 비밀번호를 잊으셨나요?」(체크리스트 3.6·3.9).
+ *  임시 비밀번호를 보내지 않고 선생님이 직접 정하게 한다 — 메일에 비밀번호가 남지 않는다(담당자 확인 2026-11-29).
+ *  처음(setup)은 7일, 찾기(reset)는 30분, 한 번 쓰면 끝난다(사용자 확정 2026-11-29). 주소는 학급에 등록된 이메일로만 간다. */
+export function teacherLinkMail(v: { url: string; purpose: 'setup' | 'reset' }): Mail {
+  const setup = v.purpose === 'setup'
   return {
     to: '',
-    subject: `[읽기 선별검사] ${where} ${scan ? '쓰기 스캔본 올리기' : '결과지'}`,
+    subject: `[읽기 선별검사] 선생님 페이지 비밀번호 ${setup ? '정하기' : '다시 정하기'}`,
     html: WRAP(`
-      <p style="margin:0 0 6px">${escapeHtml(v.teacherName)} 선생님, 안녕하세요.</p>
-      <p style="margin:0 0 20px">${escapeHtml(classPhrase(v.schoolName, v.grade, v.classNo))}의 ${scan ? '쓰기 기록지 스캔본을 올리실' : '검사 결과지를 받으실'} 수 있어요.</p>
-      <p style="margin:0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.resultsUrl)}"
+      <p style="margin:0 0 6px">선생님, 안녕하세요.</p>
+      <p style="margin:0 0 20px">${setup
+        ? '선생님 페이지에 들어갈 비밀번호를 정해 주세요. 아이디는 이 메일 주소예요.'
+        : '선생님 페이지 비밀번호를 다시 정하실 수 있어요. 아이디는 이 메일 주소예요.'}</p>
+      <p style="margin:0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.url)}"
         style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:12px 20px;
-        display:inline-block;font-weight:700;font-size:14px">${scan ? '스캔본 올리기' : '결과지 보기'}</a></p>
+        display:inline-block;font-weight:700;font-size:14px">비밀번호 정하기</a></p>
       <p style="margin:14px 0 0;font-size:13px;color:${C.mute};word-break:break-all">
         버튼이 열리지 않으면 이 주소를 복사해 주세요:<br>
-        <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.resultsUrl)}" style="color:${C.blue}">${escapeHtml(v.resultsUrl)}</a></p>
+        <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.url)}" style="color:${C.blue}">${escapeHtml(v.url)}</a></p>
       <p style="margin:24px 0 0;padding:12px 14px;background:${C.well};border:1px solid ${C.line};
         border-radius:10px;font-size:13px;color:${C.soft};line-height:1.7">
-        이 링크는 <b>14일</b> 동안 유효해요. 지나면 검사 주소에서 ${scan ? '[쓰기 스캔본 올리기]' : '[결과지 받기]'}를 다시 눌러 주세요.<br>
-        ${scan ? '같은 화면에서 결과지도 받으실 수 있어요.' : '채점이 진행되면 같은 링크를 새로고침하면 반영돼요.'}<br>
-        링크가 열리지 않으면 담당자에게 문의해 주세요.</p>`, FOOTER.teacher),
+        이 링크는 <b>${setup ? '7일' : '30분'}</b> 동안, 한 번만 쓸 수 있어요. 지나면 선생님 페이지 로그인 화면에서
+        「처음 오셨거나 비밀번호를 잊으셨나요?」를 눌러 다시 받아 주세요.<br>
+        직접 요청하지 않으셨다면 이 메일은 지워 주세요.</p>`, FOOTER.account),
   }
 }

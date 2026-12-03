@@ -9,9 +9,9 @@
 | 파일 | 역할 |
 |---|---|
 | `route.ts` | `POST` 발급(zod `classCodeCreateSchema` 검증 → `generateClassCode()` → insert), `GET` 목록 |
-| `[id]/route.ts` | `DELETE` 삭제. UUID 형식 검증 후 `deleteClassCode` · `PATCH` 담임 이메일 수정(`classCodeEmailSchema` → `updateClassCodeEmail`, 없는 행 404) — 결과지 링크가 이 주소로만 가므로 잘못 등록된 주소를 바로잡는 유일한 길 |
+| `[id]/route.ts` | `DELETE` 삭제. UUID 형식 검증 후 `deleteClassCode` · `PATCH` 담임 이메일 수정(`classCodeEmailSchema` → `updateClassCodeEmail`, 없는 행 404) — 이 주소가 선생님 페이지 아이디이고 [비밀번호 정하기] 링크도 이 주소로만 가므로 잘못 등록된 주소를 바로잡는 유일한 길 |
 | `[id]/roster/route.ts` | `GET` 명단 조회(뺀 아이 포함 `removed`, `listRosterAll`) — 승인 검토와 승인 뒤 명단 빼기 화면이 쓴다. `PATCH` `{ childNo, removed }` 명단 빼기·되살리기(`setRosterRemoved`, migration 009 — 빼기·기록 유지는 담당자 확정 2026-11-06, 되살리기는 사용자 확정 2026-11-05). UUID 형식 검증이 먼저(아래 PII 절) |
-| `[id]/approve/route.ts` | `POST` 신청 승인. UUID 형식 검증 후 `approveClassCode` → (조건부) 교사에게 안내 메일 |
+| `[id]/approve/route.ts` | `POST` 신청 승인. UUID 형식 검증 후 `approveApplication`(한 신청서로 들어온 반 묶음은 한 번에, migration 013) → (조건부) 교사에게 안내 메일 한 통(반별 코드, 비밀번호를 아직 정하지 않았으면 [비밀번호 정하기] 링크) |
 | `[id]/sheets.pdf/route.ts` | `GET` 학급별 결과보고서 받기(담당자 요청 2026-10-24). UUID 형식 검증 후 `lib/pdf/class-sheets`에 넘긴다. 교사 결과지의 [전체 PDF 다운로드]와 같은 파일이고 이름 앞에 학교 이름만 붙는다. 화면의 「학교 전체」는 이 주소를 반마다 불러 합친다 |
 
 ## 설계 의도 · 제약
@@ -40,7 +40,7 @@
   직접 발급 코드는 애초에 active로 태어나고(승인해도 메일 이력이 없다), 메일 발송이 실패한
   뒤 재시도해도 이후 매번 already:true다. 그래서 라우트는 `already`와 `mailed`를 분리해
   응답에 싣고, `already:true`에는 재발송을 시도하지 않는다(무료 한도를 다시 태우고 이미 코드를
-  받은 교사에게 중복 발송할 수 있어서). 응답은 `{ ok, already, mailed, code, surveyUrl }`이고
+  받은 교사에게 중복 발송할 수 있어서). 묶음이면 `already`는 이 호출이 아무 반도 승인하지 않았을 때만 true다. 응답은 `{ ok, already, mailed, code, classes, surveyUrl, writings }`이고
   `code`·`surveyUrl`은 **항상** 실린다 — 이 라우트의 청자는 인증된 관리자이므로(공개
   `/api/apply`가 코드를 감추는 것과 반대), 메일이 안 나갔을 때 [안내 문구 복사]로 직접 전달할
   수 있어야 한다. `surveyUrl`은 이 라우트가 메일에 찍은 것과 **같은** origin(`APP_URL` 우선,
