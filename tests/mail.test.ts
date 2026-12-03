@@ -217,13 +217,14 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
   })
 
   // 담당자 요청(2026-10-20 — 스캔본으로 하면 문항을 미리 알아야 한다, 코드 전달 때 문항을 알려 달라)대로 진행 순서 뒤에 문항을 싣는다
-  it('두 채널 모두 「쓰기를 기록지(스캔본)로 하실 때」와 받아쓰기 문항을 칸 번호 순서로 담는다 — 1학년은 낱말·2학년은 문장', () => {
+  it('두 채널 모두 「쓰기 기록지와 스캔본」과 받아쓰기 문항을 칸 번호 순서로 담는다 — 1학년은 낱말·2학년은 문장', () => {
     for (const [grade, what] of [[1, '낱말'], [2, '문장']] as const) {
       const v = { teacherName: '김담임', schoolName: '예시초', grade, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(grade) }
       const items = v.writing.items
       expect(items.length).toBeGreaterThan(0)
       for (const out of [approvedMail(v).html, approvalNoticeText(v)]) {
-        expect(out).toContain('쓰기를 기록지(스캔본)로 하실 때')
+        expect(out).toContain('쓰기 기록지와 스캔본')
+        expect(out).not.toContain('스캔본으로 올리기」를 고르면')
         // 시작 화면의 버튼 이름 그대로(2026-10-22 블록으로 바뀜) — 스캔본은 결과지 화면이 아니라 시작 화면 버튼이 보내는 메일 링크에서 올린다
         expect(out).toContain('[쓰기 기록지 인쇄]')
         // 조사는 받침에 맞춘다 — 「낱말로」·「문장으로」(「문장로」로 나가던 것, 2026-10-22)

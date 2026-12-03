@@ -1,4 +1,6 @@
 // components/survey/WritingPage.tsx — 낱말 쓰기(G1)를 한 페이지에서 체크한다.
+// ⚠️ 쓰기는 2026-11 말부터 늘 스캔본이다(lib/survey-state resolveWritingMode) — 이 화면은 스캔본 통일 전에 화면에 표시하던
+//    진행 중 검사를 끝내기 위해서만 남는다.
 // 검사자가 아동이 쓴 결과를 보고 낱말마다 예/아니오를 표시한다(의미 5 + 무의미 5).
 // 값은 "정확히 쓴 어절 수"라 낱말 하나짜리 문항에서는 1(예) / 0(아니오)이다
 // — 문장 쓰기(G2)와 채점 규칙이 같아 저장 모양을 공유한다(lib/scoring.ts의 itemMaxWords).
@@ -6,10 +8,9 @@
 import { KIND_LABEL, type SurveyItem } from '@/lib/items'
 import type { WriteValue } from '@/lib/scoring'
 
-export function WritingPage({ items, value, onChange, onSetAll, toggle }: {
+export function WritingPage({ items, value, onChange, onSetAll }: {
   items: SurveyItem[]
   /** 쓰기 방식 고르기(WritingModeToggle) — 카드 맨 위에 둔다 */
-  toggle?: React.ReactNode
   /** itemCode → 정확히 쓴 어절 수(1=예 / 0=아니오 / 미선택은 키 없음) */
   value: Record<string, WriteValue>
   onChange: (code: string, v: number) => void
@@ -32,7 +33,6 @@ export function WritingPage({ items, value, onChange, onSetAll, toggle }: {
 
   return (
     <div className="card mx-auto w-full max-w-2xl p-5 tab:max-w-4xl tab:p-7">
-      {toggle && <div className="mb-4">{toggle}</div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-bold text-blue tab:text-base">학생이 아래 낱말을 정확하게 썼나요?</p>
         <div className="flex gap-1.5">
