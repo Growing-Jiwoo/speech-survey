@@ -9,6 +9,7 @@
 // 오늘 알려진 유일한 취약점은 학교(지역·id·이름)다 — 교사 쪽은 학급 코드 행에서, 관리자 쪽은 검사에
 // 복사된 사본에서 읽는다. 학급 정보를 고치는 기능이 생기면 그 순간 갈린다(아래 마지막 테스트).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { termOf } from '@/lib/format'
 
 vi.mock('@/lib/db', () => ({
   findClassCodeById: vi.fn(),
@@ -48,7 +49,7 @@ const CODE_ROW = {
   school_region: 'daegu', school_id: 'B000002944', school_name: '대구가창초등학교',
   grade: 1, class_no: 2, teacher_name: '김서연',
   teacher_phone: null, teacher_email: 'kim@school.kr',
-  created_at: '2026-09-21T00:00:00.000Z', status: 'active' as const, applied_at: null, apply_seq: 1,
+  created_at: '2026-09-21T00:00:00.000Z', status: 'active' as const, applied_at: null, apply_seq: 1, school_year: termOf(new Date().toISOString()).year,
 }
 
 /** 채점이 절반쯤 된 검사 — 낱말은 O/X가 일부만, 문장은 전부, 쓰기도 전부.

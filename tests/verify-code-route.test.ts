@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { PAST_YEAR_MSG, termOf } from '@/lib/format'
 
 vi.mock('@/lib/db', () => ({
   findClassCode: vi.fn(),
@@ -17,7 +18,7 @@ const ROW = {
   grade: 1, class_no: 2, teacher_name: '김담임',
   teacher_phone: '01012345678', teacher_email: null,
   created_at: '2026-08-13T00:00:00.000Z',
-  status: 'active' as const, applied_at: null, apply_seq: 1,
+  status: 'active' as const, applied_at: null, apply_seq: 1, school_year: termOf(new Date().toISOString()).year,
 }
 let ipSeq = 0
 const req = (body: unknown, ip = `10.0.0.${++ipSeq}`) => new Request('http://x/api/sessions/verify-code', {
@@ -85,6 +86,14 @@ describe('POST /api/sessions/verify-code', () => {
     let last = 0
     for (let i = 0; i < 301; i++) last = (await POST(req({ code: 'K7M2P9', childNo: 3 }, '9.9.9.9'))).status
     expect(last).toBe(429)
+  })
+
+  it('지난 학년도 학급은 403과 안내 문구 — 새 검사를 시작하지 않는다(migration 012)', async () => {
+    vi.mocked(db.findClassCode).mockResolvedValue({ ...ROW, school_year: ROW.school_year - 1 })
+    const res = await POST(req({ code: 'K7M2P9' }))
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toBe(PAST_YEAR_MSG)
+    expect(db.rosterWithTested).not.toHaveBeenCalled()
   })
 
   it('[REGRESSION] pending 코드는 404이고, 문구가 존재하지 않는 코드와 똑같다', async () => {

@@ -131,6 +131,13 @@ export function termOf(iso: string): Term {
   return { year: m <= 2 ? y - 1 : y, semester: semesterOf(iso) }
 }
 
+/**
+ * 학급이 지난 학년도 것인가 — 그 학급으로는 새 검사를 시작하지 않는다(결과 보기·스캔본·결과지는 둔다). 사용자 확정(2026-11-29) —
+ * 담당자 회신 아님. 학급 코드에는 만료가 없어, 막지 않으면 3월에 진급한 아이가 지난 학년 양식으로 검사된다(migration 012).
+ */
+export const PAST_YEAR_MSG = '지난 학년도 학급 코드예요. 새 학년도 검사는 다시 신청해 주세요.'
+export const pastSchoolYear = (schoolYear: number, nowIso = new Date().toISOString()) => schoolYear < termOf(nowIso).year
+
 /** 학기 열쇠 `2026-2` — URL·API에 싣는 값. 연도가 네 자리라 글자 순서가 곧 시간 순서다. */
 export const termKey = (t: Term) => `${t.year}-${t.semester}`
 export const termKeyOf = (iso: string) => termKey(termOf(iso))

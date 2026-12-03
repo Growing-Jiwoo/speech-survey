@@ -10,7 +10,7 @@ import { PendingApplications } from '@/components/admin/PendingApplications'
 import { RosterManager } from '@/components/admin/RosterManager'
 import { Select } from '@/components/Select'
 import { applySeqLabel } from '@/lib/child-code'
-import { CLASS_OPTIONS, gradeClassLabel } from '@/lib/format'
+import { CLASS_OPTIONS, gradeClassLabel, termOf } from '@/lib/format'
 import { postJson, requestJson } from '@/lib/http'
 import { validEmail, validName, validPhone } from '@/lib/validate'
 import { adminKeys, useClassCodesQuery, type ClassCodeItem } from '@/hooks/useAdminQueries'
@@ -101,7 +101,10 @@ export function CodeIssuer() {
     // 직접 발급하면 한 반의 결과지·스캔본 올리기(반 표시가 코드마다 다르다)가 둘로 쪼개졌다(2026-10-08 야간 점검).
     // 막지는 않는다 — 담임이 바뀌어 새로 받는 경우도 있다.
     const classKey = `${school.schoolId}:${grade}:${classNo}`
-    const dup = (codes ?? []).find(c => c.school_id === school.schoolId && c.grade === Number(grade) && c.class_no === Number(classNo))
+    // 지난 학년도 코드는 보지 않는다 — 새로 발급하는 코드는 올해 학년도다(migration 012)
+    const year = termOf(new Date().toISOString()).year
+    const dup = (codes ?? []).find(c => c.school_year === year
+      && c.school_id === school.schoolId && c.grade === Number(grade) && c.class_no === Number(classNo))
     if (dup && dupAck !== classKey) {
       setDupAck(classKey)
       setErr(`이 학급의 코드가 이미 있어요(${dup.code}${dup.status === 'pending' ? ' · 신청 대기' : ''}, 담임 ${dup.teacher_name}). `

@@ -19,7 +19,7 @@
 import { NextResponse } from 'next/server'
 import { childTestState, findClassCode, removedRosterState, rosterWithTested } from '@/lib/db'
 import { formFor } from '@/lib/forms'
-import { semesterOf } from '@/lib/format'
+import { PAST_YEAR_MSG, pastSchoolYear, semesterOf } from '@/lib/format'
 import { itemsFor } from '@/lib/items'
 import { classSheetTag, type SheetLayout } from '@/lib/writing-sheet'
 import { verifyCodeSchema } from '@/lib/schema'
@@ -40,6 +40,7 @@ export async function POST(req: Request) {
     // pending도 "코드를 확인해 주세요." 404로 뭉뚱그린다 — 사유를 밝히면 미승인 코드가
     // 실재한다는 사실이 새어 나가 열거 공격에 쓰인다.
     if (!row || row.status !== 'active') return jsonError('코드를 확인해 주세요.', 404)
+    if (pastSchoolYear(row.school_year)) return jsonError(PAST_YEAR_MSG, 403)
     const base = {
       schoolName: row.school_name, grade: row.grade, classNo: row.class_no,
       teacherName: row.teacher_name, teacherPhone: row.teacher_phone, teacherEmail: row.teacher_email,

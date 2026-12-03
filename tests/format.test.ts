@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { approvalNoticeText, birthLabel, classLabel, contactLabel, fmtDuration, gradeClassLabel, pad2, reportDateLabel, semesterOf, sheetDateLabel, deleteRetestNote,
-  parseTermKey, termKey, termKeyOf, termLabel, termOf, gradeNotice, APPLY_GRADE_OPTIONS } from '@/lib/format'
+  parseTermKey, termKey, termKeyOf, termLabel, termOf, pastSchoolYear, gradeNotice, APPLY_GRADE_OPTIONS } from '@/lib/format'
 import { APPLY_CHECKS, CONSENT_NOTICE, RETENTION_LABEL, SURVEY_NOTICE } from '@/lib/consent'
 
 describe('fmtDuration — 초 → m:ss (미상은 —)', () => {
@@ -90,6 +90,14 @@ describe('reportDateLabel / birthLabel / semesterOf — 결과보고서 표기',
 })
 
 // 사용자 확정(2026-11-05) — 담당자 회신 아님. 학기 경계는 semesterOf(담당자 확정 2026-10-20) 그대로다.
+describe('pastSchoolYear — 지난 학년도 학급(migration 012)', () => {
+  it('학년도는 한국 시각 3월 1일에 바뀐다 — 2월까지는 앞 해 학년도 학급으로 검사한다', () => {
+    expect(pastSchoolYear(2026, '2027-02-28T14:59:59.000Z')).toBe(false)  // KST 2/28 23:59
+    expect(pastSchoolYear(2026, '2027-02-28T15:00:00.000Z')).toBe(true)   // KST 3/1 00:00
+    expect(pastSchoolYear(2027, '2027-03-02T00:00:00.000Z')).toBe(false)
+  })
+})
+
 describe('termOf / termKey / termLabel — 학기 구분', () => {
   it('3~8월은 그해 1학기, 9~12월은 그해 2학기, 1·2월은 앞 해 학년도의 2학기 (KST)', () => {
     expect(termOf('2026-03-02T01:00:00.000Z')).toEqual({ year: 2026, semester: 1 })

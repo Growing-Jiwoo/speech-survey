@@ -23,6 +23,7 @@ import { createSessionToken } from '@/lib/auth'
 import { env } from '@/lib/env'
 import { clientIp, createRateLimiter, jsonError, PUBLIC_RATE_LIMIT, PUBLIC_RATE_WINDOW_MS } from '@/lib/request'
 import { sessionCreateSchema } from '@/lib/schema'
+import { PAST_YEAR_MSG, pastSchoolYear } from '@/lib/format'
 
 export const runtime = 'nodejs'
 
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
     // 실재한다는 사실을 노출하지 않기 위해서다. 이 검사가 없으면 verify-code가 막은
     // pending 코드로도 세션 생성(직접 입력이든 명단이든)이 그대로 통과해 버린다.
     if (!classCode || classCode.status !== 'active') return jsonError('코드를 확인해 주세요.', 404)
+    if (pastSchoolYear(classCode.school_year)) return jsonError(PAST_YEAR_MSG, 403)
 
     let sessionId: string
     if ('fromRoster' in d) {
