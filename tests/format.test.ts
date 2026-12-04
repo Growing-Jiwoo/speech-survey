@@ -146,9 +146,9 @@ describe('approvalNoticeText', () => {
     expect(t).toContain('김선생 선생님')
     expect(t).toContain('서울가곡초등학교 1-3')
     expect(t).toContain('학급 코드: SGT2E4')
-    expect(t).toContain('검사 주소: https://x.kr')
-    expect(t).toMatch(/학급 코드를 입력/)
-    expect(t).toContain('선생님 페이지(https://x.kr/teacher)')
+    expect(t).toContain('선생님 페이지: https://x.kr/teacher')
+    expect(t).toContain('https://x.kr 에 접속해 학급 코드를 입력')
+    expect(t).toContain('1. [기록지 인쇄]')
   })
 
   it('여러 반(기초학습 담당)은 반마다 코드를, 쓰기 과제가 둘이면 문항을 과제마다 싣는다', () => {
@@ -158,7 +158,7 @@ describe('approvalNoticeText', () => {
     expect(t).toContain('서울가곡초등학교 1-2, 2-1 학급의 읽기 선별검사 신청을 확인했습니다.')
     expect(t).toContain('- 1-2: AAA222'); expect(t).toContain('- 2-1: BBB333')
     expect(t).toContain('1학년 반의 받아쓰기는 아래 낱말로'); expect(t).toContain('2학년 이상 반의 받아쓰기는 아래 문장으로')
-    expect(t).toContain('불러 줄 낱말이나 문장이')
+    expect(t).toContain('화면에 나오는 낱말이나 문장을')
   })
 
   it('[REGRESSION] 평문에는 비밀번호 링크가 없다 — 카톡·문자로 퍼진다(체크리스트 3.20)', () => {

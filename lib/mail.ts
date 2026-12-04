@@ -7,7 +7,7 @@
 // (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
-import { RESULTS_GUIDE_LINES, SCAN_GUIDE_TITLE, START_GUIDE_LINES, classesPhrase, gradeClassLabel, roleLabel, scanGuideLines, teacherPageLines, writingNoticeLead, type ApprovalNotice } from './format'
+import { OTHER_LINES, WRITING_PREVIEW_TITLE, classesPhrase, directStartLine, gradeClassLabel, loginLine, progressSteps, roleLabel, writingNoticeLead, type ApprovalNotice } from './format'
 
 const ENDPOINT = 'https://api.resend.com/emails'
 
@@ -118,6 +118,11 @@ const WRAP = (body: string, footer: string) => `<div style="font:15px/1.7 ${FONT
 const H = (text: string) => `<p style="margin:24px 0 8px;font-size:13px;font-weight:800;
   color:${C.soft};letter-spacing:.02em">${text}</p>`
 
+/** 파란 버튼 — 메일마다 같은 모양. 링크는 새 탭(위 주석) */
+const BUTTON = (href: string, label: string) => `<a target="_blank" rel="noopener noreferrer" href="${escapeHtml(href)}"
+  style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:12px 22px;
+  display:inline-block;font-weight:700;font-size:15px">${label}</a>`
+
 const UL = (items: string[]) => `<ul style="margin:0;padding:0 0 0 18px;font-size:14px;
   color:${C.soft};line-height:1.75">${items.map(i => `<li style="margin:0 0 4px">${i}</li>`).join('')}</ul>`
 
@@ -191,38 +196,33 @@ export function approvedMail(v: ApprovalNotice & {
     subject: one ? `[읽기 선별검사] ${where} 학급 코드 ${first.code}` : `[읽기 선별검사] ${where} 학급 코드`,
     html: WRAP(`
       <p style="margin:0 0 6px">${escapeHtml(v.teacherName)} 선생님, 안녕하십니까.</p>
-      <p style="margin:0 0 20px">${escapeHtml(classesPhrase(v.schoolName, v.classes))}의 읽기 선별검사 신청을 확인했습니다.<br>
-        아래 학급 코드로 검사를 시작하실 수 있습니다.</p>
+      <p style="margin:0 0 20px">${escapeHtml(classesPhrase(v.schoolName, v.classes))}의 읽기 선별검사 신청을 확인했습니다.</p>
       ${codeBox}
 
-      <p style="margin:0;font-size:14px;color:${C.mute}">검사 주소</p>
-      <p style="margin:2px 0 0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.surveyUrl)}"
-        style="color:${C.blue};word-break:break-all">${escapeHtml(v.surveyUrl)}</a></p>
+      <p style="margin:0 0 4px;font-size:16px;font-weight:800">${v.passwordUrl ? '먼저 비밀번호를 정해 주시기 바랍니다' : '선생님 페이지에서 검사를 진행합니다'}</p>
+      <p style="margin:0;font-size:14px;color:${C.soft}">${escapeHtml(loginLine({ withButton: !!v.passwordUrl }))}</p>
+      <p style="margin:12px 0 0">${BUTTON(v.passwordUrl ?? teacherUrl, v.passwordUrl ? '비밀번호 정하기' : '선생님 페이지 열기')}</p>
+      ${v.passwordUrl ? `<p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번만 쓸 수 있습니다.</p>` : ''}
+      <p style="margin:4px 0 0;font-size:13px;color:${C.mute}">선생님 페이지 주소
+        <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(teacherUrl)}" style="color:${C.blue};word-break:break-all">${escapeHtml(teacherUrl)}</a></p>
 
-      ${H('선생님 페이지')}
-      ${UL(teacherPageLines(teacherUrl, { withButton: !!v.passwordUrl }).map(escapeHtml))}
-      ${v.passwordUrl ? `
-      <p style="margin:12px 0 0"><a target="_blank" rel="noopener noreferrer" href="${escapeHtml(v.passwordUrl)}"
-        style="background:${C.blue};color:#fff;text-decoration:none;border-radius:9px;padding:11px 18px;
-        display:inline-block;font-weight:700;font-size:14px">비밀번호 정하기</a></p>
-      <p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번 쓸 수 있습니다.</p>` : ''}
+      ${H('검사 진행(선생님 페이지)')}
+      <table style="border-collapse:collapse;font-size:14px;line-height:1.6">${progressSteps(v.writings.map(w => w.kind)).map(([b, t], i) => `
+        <tr><td style="padding:0 10px 10px 0;vertical-align:top"><span style="display:inline-block;width:22px;height:22px;border-radius:11px;
+              background:${C.blue};color:#fff;font-size:12px;font-weight:800;text-align:center;line-height:22px">${i + 1}</span></td>
+            <td style="padding:0 0 10px;color:${C.soft}"><b style="color:${C.ink}">${escapeHtml(b)}</b><br>${escapeHtml(t)}</td></tr>`).join('')}
+      </table>
+      <p style="margin:2px 0 0;font-size:13px;color:${C.mute}">${escapeHtml(directStartLine(v.surveyUrl))}</p>
 
-      ${H('시작하는 방법')}
-      ${UL([...START_GUIDE_LINES])}
+      ${H('그 밖에')}
+      ${UL(OTHER_LINES.map(escapeHtml))}
 
-      ${H(SCAN_GUIDE_TITLE)}
-      ${UL(scanGuideLines(v.writings.map(w => w.kind)))}
-      ${v.writings.map(w => `
-      <p style="margin:12px 0 6px;font-size:14px;color:${C.soft};line-height:1.75">${escapeHtml(writingNoticeLead(w, { withGrade: many }))}</p>
-      <ol style="margin:0;padding:0 0 0 26px;font-size:15px;line-height:1.8">${
+      <div style="margin:24px 0 0;padding:4px 16px 14px;background:${C.well};border:1px solid ${C.line};border-radius:10px">
+      ${H(WRITING_PREVIEW_TITLE)}${v.writings.map(w => `
+      <p style="margin:0 0 6px;font-size:13px;color:${C.soft};line-height:1.7">${escapeHtml(writingNoticeLead(w, { withGrade: many }))}</p>
+      <ol style="margin:0 0 8px;padding:0 0 0 26px;font-size:14px;line-height:1.75">${
         w.items.map(t => `<li style="margin:0 0 2px">${escapeHtml(t)}</li>`).join('')}</ol>`).join('')}
-
-      ${H('결과지 받는 방법')}
-      ${UL([...RESULTS_GUIDE_LINES])}
-
-      <p style="margin:24px 0 0;padding:12px 14px;background:${C.well};border:1px solid ${C.line};
-        border-radius:10px;font-size:13px;color:${C.soft};line-height:1.7">
-        <b>이 메일을 보관해 주시기 바랍니다.</b> 학급 코드는 선생님 페이지에서도 확인하실 수 있습니다.</p>`, FOOTER.applied),
+      </div>`, FOOTER.applied),
   }
 }
 
