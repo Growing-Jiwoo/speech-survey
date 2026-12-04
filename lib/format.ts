@@ -194,11 +194,11 @@ export function progressSteps(kinds: WritingNotice['kind'][]): [string, string][
 }
 
 /** 4단계 아래 한 줄 — 학생용 기기가 여럿인 반. [검사 실시]는 누른 기기만 학생 화면으로 바꾼다 */
-export const directStartLine = (surveyUrl: string) => `다른 기기에서는 ${surveyUrl} 에 학급 코드를 입력해 검사를 시작할 수 있습니다.`
+export const directStartLine = (surveyUrl: string) => `다른 기기에서는 ${surveyUrl} 에 접속해 학급 코드를 입력하면 검사를 시작할 수 있습니다.`
 
 /** 「그 밖에」 — 명단 빼기·추가(빼기·기록 유지는 사용자 확정 2026-11-05, 추가는 담당자 요청 2026-11-29)와 보관 부탁 */
 export const OTHER_LINES = [
-  '전학 간 학생은 「명단에서 빼기」로 뺄 수 있고(검사 기록은 남습니다), 새로 온 학생은 [학생 추가]로 넣을 수 있습니다.',
+  '전학 간 학생은 「명단에서 빼기」로, 새로 온 학생은 [학생 추가]로 명단을 고칠 수 있습니다. 뺀 학생의 검사 기록은 남습니다.',
   '이 안내를 보관해 주시기 바랍니다. 학급 코드는 선생님 페이지에서도 확인하실 수 있습니다.',
 ] as const
 

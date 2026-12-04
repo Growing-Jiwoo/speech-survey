@@ -147,7 +147,7 @@ describe('approvalNoticeText', () => {
     expect(t).toContain('서울가곡초등학교 1-3')
     expect(t).toContain('학급 코드: SGT2E4')
     expect(t).toContain('선생님 페이지: https://x.kr/teacher')
-    expect(t).toContain('https://x.kr 에 학급 코드를 입력')
+    expect(t).toContain('https://x.kr 에 접속해 학급 코드를 입력')
     expect(t).toContain('1. [기록지 인쇄]')
   })
 

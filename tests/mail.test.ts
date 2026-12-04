@@ -219,7 +219,7 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
       expect(out).toContain('https://x.test/teacher')
       expect(out).toContain('아이디는 신청하신 이메일입니다')
       expect(out).toContain('[학생 추가]')
-      expect(out).toContain('학급 코드를 입력해 검사를 시작할 수 있습니다')
+      expect(out).toContain('접속해 학급 코드를 입력하면 검사를 시작할 수 있습니다')
     }
   })
 

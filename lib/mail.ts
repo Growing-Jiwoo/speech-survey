@@ -202,7 +202,7 @@ export function approvedMail(v: ApprovalNotice & {
       <p style="margin:0 0 4px;font-size:16px;font-weight:800">${v.passwordUrl ? '먼저 비밀번호를 정해 주시기 바랍니다' : '선생님 페이지에서 검사를 진행합니다'}</p>
       <p style="margin:0;font-size:14px;color:${C.soft}">${escapeHtml(loginLine({ withButton: !!v.passwordUrl }))}</p>
       <p style="margin:12px 0 0">${BUTTON(v.passwordUrl ?? teacherUrl, v.passwordUrl ? '비밀번호 정하기' : '선생님 페이지 열기')}</p>
-      ${v.passwordUrl ? `<p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번 쓸 수 있습니다.</p>` : ''}
+      ${v.passwordUrl ? `<p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번만 쓸 수 있습니다.</p>` : ''}
       <p style="margin:4px 0 0;font-size:13px;color:${C.mute}">선생님 페이지 주소
         <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(teacherUrl)}" style="color:${C.blue};word-break:break-all">${escapeHtml(teacherUrl)}</a></p>
 
