@@ -204,37 +204,39 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
     expect(v.writing.kind).toBe('sentence')
     for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
       expect(out).toContain('받아쓰기는 아래 문장으로 진행해')
-      expect(out).toContain('불러 줄 문장')
-      expect(out).not.toContain('불러 줄 낱말')
+      expect(out).toContain('화면에 나오는 문장을')
+      expect(out).not.toContain('화면에 나오는 낱말을')
     }
   })
 
-  it('두 채널 모두 「결과지 받는 방법」과 「선생님 페이지」를 담는다 — 선생님 페이지의 [결과지 받기], 아이디는 신청한 이메일', () => {
+  // 2026-12-04 개편 — 선생님 페이지 「검사 진행」과 같은 번호, 같은 버튼 이름의 4단계. 메일에서 본 순서가 페이지에 그대로 보이게
+  it('두 채널 모두 「검사 진행」 4단계를 선생님 페이지 버튼 순서대로 담고, 선생님 페이지 주소와 아이디를 알린다', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
     for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
-      expect(out).toContain('결과지 받는 방법')
-      expect(out).toContain('선생님 페이지의 [결과지 받기]')
-      expect(out).toContain('선생님 페이지(https://x.test/teacher)')
+      expect(out).toContain('검사 진행(선생님 페이지)')
+      let at = -1
+      for (const b of ['[기록지 인쇄]', '[검사 실시]', '[스캔본 올리기]', '[결과지 받기]']) { const i = out.indexOf(b); expect(i).toBeGreaterThan(at); at = i }
+      expect(out).toContain('https://x.test/teacher')
       expect(out).toContain('아이디는 신청하신 이메일입니다')
       expect(out).toContain('[학생 추가]')
+      expect(out).toContain('학급 코드를 입력해 검사를 시작할 수 있습니다')
     }
   })
 
   // 담당자 요청(2026-10-20 — 스캔본으로 하면 문항을 미리 알아야 한다, 코드 전달 때 문항을 알려 달라)대로 진행 순서 뒤에 문항을 싣는다
-  it('두 채널 모두 「쓰기 기록지와 스캔본」과 받아쓰기 문항을 칸 번호 순서로 담는다 — 1학년은 낱말·2학년은 문장', () => {
+  it('두 채널 모두 받아쓰기 문항을 4단계 뒤(맨 아래)에 칸 번호 순서로 담는다 — 1학년은 낱말·2학년은 문장', () => {
     for (const [grade, what] of [[1, '낱말'], [2, '문장']] as const) {
       const v = { teacherName: '김담임', schoolName: '예시초', grade, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(grade) }
       const items = v.writing.items
       expect(items.length).toBeGreaterThan(0)
       for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
-        expect(out).toContain('쓰기 기록지와 스캔본')
+        expect(out).toContain('받아쓰기 문항(미리 보기)')
+        // 참고 자료는 할 일(4단계) 뒤에 — 문항이 중간에 끼면 할 일이 묻힌다(2026-12-04)
+        expect(out.indexOf('받아쓰기 문항(미리 보기)')).toBeGreaterThan(out.indexOf('[결과지 받기]'))
         expect(out).not.toContain('스캔본으로 올리기」를 고르면')
-        // 선생님 페이지 「검사 진행」의 버튼 이름 그대로(체크리스트 3.20 — 종전 시작 화면 [쓰기 기록지 인쇄]·[쓰기 스캔본 올리기])
-        expect(out).toContain('선생님 페이지의 [기록지 인쇄]')
         // 조사는 받침에 맞춘다 — 「낱말로」·「문장으로」(「문장로」로 나가던 것, 2026-10-22)
         expect(out).toContain(`받아쓰기는 아래 ${what === '낱말' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(2학기 검사지`)
-        expect(out).toContain(`불러 줄 ${what}이 기록지 칸 번호와 함께`)
-        expect(out).toContain('선생님 페이지의 [스캔본 올리기]')
+        expect(out).toContain(`화면에 나오는 ${what}을 기록지 칸 번호대로 불러 줍니다`)
         expect(out).not.toContain('결과지 화면')
         // 문항이 빠짐없이, 기록지 칸 번호 순서대로
         let at = -1
@@ -275,9 +277,12 @@ describe('승인 메일의 [비밀번호 정하기]와 여러 반', () => {
     expect(html).toContain('7일')
     expect(approvedMail(one).html).not.toContain('/teacher/password')
     // 버튼이 있으면 문장도 그 버튼을 가리키고(두 길을 함께 안내하지 않게), 없으면 로그인 화면의 「처음 오셨거나…」
-    expect(html).toContain('아래 [비밀번호 정하기] 버튼으로')
+    expect(html).toContain('아래 버튼으로 비밀번호를 정하시면')
     expect(html).not.toContain('처음이시면 로그인 화면의')
+    expect(html).not.toContain('선생님 페이지 열기</a>')
+    // 이미 정한 선생님은 같은 자리에 [선생님 페이지 열기] — 할 일 하나를 맨 위에
     expect(approvedMail(one).html).toContain('처음이시면 로그인 화면의')
+    expect(approvedMail(one).html).toContain('선생님 페이지 열기</a>')
     expect(approvalNoticeText(one)).not.toContain('/teacher/password')
   })
   it('여러 반이면 제목에 반 수, 본문에 반별 코드를 싣는다', () => {
