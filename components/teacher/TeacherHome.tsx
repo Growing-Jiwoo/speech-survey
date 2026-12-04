@@ -63,7 +63,8 @@ export function TeacherHome() {
   const [sheet, setSheet] = useState<SheetData | null>(null)
   const [sheetErr, setSheetErr] = useState('')
 
-  useEffect(() => { if (error instanceof AuthError) toLoginExpired() }, [error])
+  // 만료 안내는 화면을 한 번이라도 연 뒤(data가 있음)에만 — 처음 401은 로그인한 적 없는 방문일 수 있다(쿠키는 3시간 뒤 사라져 서버도 둘을 못 가른다)
+  useEffect(() => { if (error instanceof AuthError) (data ? toLoginExpired : toLogin)() }, [error, data])
   // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage는 마운트 뒤에만 읽는다(서버 렌더에는 없다)
   useEffect(() => { setPick(loadPick()) }, [])
   useEffect(() => {
