@@ -4,6 +4,7 @@
 //  · 반 고르기: 이메일 하나에 반이 여럿이면(기초학습 담당) 반 단추
 //  · 고른 반: 결과지 화면(ResultsView)을 선생님 모드로 — 검사 진행 네 단계, 판정 필터, 학생 추가. 반마다 서버가 내준 3시간 결과지
 //    토큰으로 메일 링크와 같은 라우트를 쓴다(GET /api/teacher/classes).
+//  · 맨 아래: 받아쓰기 문항(DictationSection — 학년·학기를 골라 보고 PDF로 받기, 담당자 확정 2026-12-08)
 // [검사 실시]와 [나가기]는 로그아웃하고 `location.replace`로 떠난다 — 학생이 뒤로 가기로 이 화면(아동 실명·결과)을 다시 열지 않게.
 // [검사 실시]는 확인 창으로 먼저 알린다(이 기기가 학생 화면으로 바뀐다, 다른 기기는 학급 코드로). 로그인 3시간이 끝나면 스스로
 // 로그인 화면으로 가고, 한 탭에서 나가면 같은 기기의 다른 탭도 따라 닫힌다(storage 이벤트).
@@ -17,6 +18,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingOverlay } from '@/components/LoadingOverlay'
 import { Spinner } from '@/components/Spinner'
 import { ResultsView } from '@/components/results/ResultsView'
+import { DictationSection } from './DictationSection'
 import { WritingSheetDialog, type SheetRosterChild } from '@/components/start/WritingSheetDialog'
 import { gradeClassLabel } from '@/lib/format'
 import { postJson, requestJson } from '@/lib/http'
@@ -168,6 +170,8 @@ export function TeacherHome() {
               onRun: () => setRunFor(cls),
               onExpired: toLoginExpired,
             }} />
+          {/* 받아쓰기 문항은 반이 아니라 계정에 딸린다(볼 수 있는 학년은 맡은 반들로 정한다) — 반을 바꿔도 그대로 */}
+          <DictationSection onExpired={toLoginExpired} />
         </>
       )}
 

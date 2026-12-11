@@ -6,6 +6,7 @@
 | 파일 | 역할 |
 |---|---|
 | `TeacherHome.tsx` | 선생님 페이지 본문. 머리(로고 + [비밀번호 바꾸기] · [나가기]) → 반 고르기(반이 둘 이상일 때만 반 단추 — 학교나 학년도가 섞이면 단추에 함께 적는다) → 고른 반의 결과지 화면(`components/results/ResultsView`를 선생님 모드로 — 「검사 진행」 네 단계, 판정 필터, [학생 추가]). 데이터는 `GET /api/teacher/classes`(react-query, 401이면 `/teacher/login`으로). 반을 바꾸면 `key`로 결과지 화면을 새로 만들어 고른 장, 필터, 펼친 줄을 비운다. [기록지 인쇄]는 시작 화면과 같은 코드 조회(`POST /api/sessions/verify-code`)로 재료를 받아 `components/start/WritingSheetDialog`를 연다. [검사 실시]와 [나가기]는 로그아웃(실패해도 떠난다) 뒤 `location.replace`, bfcache로 되살아나면 새로고침. 승인된 반이 없으면 「아직 승인된 반이 없어요」 |
+| `DictationSection.tsx` | 맨 아래 「받아쓰기 문항」(담당자 확정 2026-12-08) — 학년·학기 단추(볼 수 있는 것이 둘 이상일 때)로 골라 문항을 보고 [PDF 받기]. 볼 수 있는 범위는 서버가 정한다(`GET /api/teacher/dictation`, 담임은 맡은 학년·기초학습 담당은 모든 학년). **처음에는 접어 둔다** — 학생과 함께 쓰는 화면이라 [문항 보기]를 눌러야 보이고, 그때 처음 받아 온다. 반이 아니라 계정에 딸려 반을 바꿔도 그대로다. 문항은 이 파일에 없다(타입만 `import type`) |
 | `TeacherLogin.tsx` | 로그인 — 이메일과 비밀번호(`POST /api/teacher/login`, 성공하면 `/teacher`). 「처음 오셨거나 비밀번호를 잊으셨나요?」는 같은 화면에서 이메일만 받아 링크를 보낸다(`POST /api/teacher/link`). 보냈다는 안내는 등록 여부와 상관없이 같다(서버도 같은 응답) |
 | `TeacherPassword.tsx` | 비밀번호 정하기와 바꾸기. 주소에 `?t=`가 있으면 메일 링크로 온 것 — 링크가 쓸 수 있는지 먼저 묻고(`GET /api/teacher/password`, 소진하지 않는다) 새 비밀번호를 받는다. 저장하면 바로 `/teacher`로 들어간다. `?t=`가 없으면 로그인한 선생님의 [비밀번호 바꾸기] — 지금 비밀번호를 한 번 더 받는다(`POST /api/teacher/password/change`). 쓸 수 없는 링크면 「로그인 화면으로 가기」 |
 | `ui.tsx` | 로그인, 비밀번호 화면이 함께 쓰는 틀 `TeacherShell`(로고 머리, 제목, 안내)과 칸 모양 `inputCls`·`labelCls`, 「비밀번호 보기」(`ShowPassword`), 한글 입력 안내(`HangulHint` — 이메일·비밀번호 칸에 한글이 들어가면 「한/영 키를 눌러…」, 학교 컴퓨터에서 한글 자판이 켜진 채 치는 실수가 잦다) |
