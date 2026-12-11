@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/admin/sessions/[id]/sheet.pdf': ['./assets/fonts/**', './public/schools/*.json'],
     '/api/results/[token]/sheets.pdf': ['./assets/fonts/**', './public/schools/*.json'],
+    // 받아쓰기 문항 PDF(lib/pdf/dictation.ts)는 글꼴만 읽는다
+    '/api/teacher/dictation.pdf': ['./assets/fonts/**'],
   },
   async redirects() {
     return [

@@ -218,6 +218,12 @@ export function writingNoticeLead(w: Pick<WritingNotice, 'semester' | 'kind'>, {
   return `${who}받아쓰기는 아래 ${w.kind === 'word' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(${w.semester}학기 검사지 · 기록지 칸 번호 순서).`
 }
 
+/** 선생님 페이지 「받아쓰기 문항」의 학년 표기 — 문항 양식은 1학년용과 2학년용뿐이고 2학년용은 3학년 이상 반도 쓴다(lib/dictation) */
+export const dictationGradeLabel = (g: 1 | 2) => (g === 1 ? '1학년' : '2학년 이상')
+
+/** 받아쓰기 문항 한 벌의 이름 — 화면 단추·PDF 제목·파일 이름이 같은 말을 쓴다 */
+export const dictationSetLabel = (s: { grade: 1 | 2; semester: 1 | 2 }) => `${dictationGradeLabel(s.grade)} ${s.semester}학기`
+
 /** 승인 안내 한 통에 담는 것(메일·평문 공용) — 담임은 반 하나, 기초학습 담당은 한 신청서의 반 여럿(체크리스트 3.20) */
 export interface ApprovalNotice {
   teacherName: string; schoolName: string

@@ -32,6 +32,8 @@ proxy가 아니라 라우트마다 확인한다. 아동 실명이나 학급 정�
 | `POST /api/teacher/password` | [저장] — `{ token, password }`. 링크 소진과 비밀번호 저장을 한 트랜잭션으로 하고(`consume_teacher_link`, 그 이메일의 남은 링크도 함께 끝난다) 바로 로그인시킨다. 비밀번호는 8자 이상 |
 | `POST /api/teacher/password/change` | 로그인한 선생님의 [비밀번호 바꾸기] — 지금 비밀번호를 한 번 더 받고, 틀리면 로그인과 같은 잠금 키에 센다. 바꾸면 비밀번호 버전이 올라 다른 기기의 출입증은 끝나고 이 기기에는 새 출입증을 싣는다. 그사이 다른 곳에서 바뀌었으면 409 |
 | `GET /api/teacher/classes` | 로그인한 선생님의 반 목록(이메일 하나에 반 여러 개 — `teacherClasses`, 승인된 반만). 반마다 **결과지 토큰**(출입증이 끝나는 시각에 함께 끝난다, 길어도 3시간)과 6자리 학급 코드(태블릿에서 검사를 시작할 때 쓴다, 담당자 확인 2026-11-29), 지난 학년도 여부(`past`)를 싣는다 — 결과 표, 명단 빼기와 추가, 스캔본 올리기, 결과지 받기는 메일 링크와 같은 `/api/results/[token]/*` 라우트를 쓴다 |
+| `GET /api/teacher/dictation` | 로그인한 선생님이 볼 수 있는 받아쓰기 문항(학년·학기별 `sets`, `lib/dictation-access`). 담임은 맡은 학년, 기초학습 담당은 모든 학년(담당자 확정 2026-12-08). 실제 문항이 실려 출입증이 있어야 하고(없으면 401) `no-store` |
+| `GET /api/teacher/dictation.pdf?form=<양식 id>` | 그 문항의 PDF(`lib/pdf/dictation`). 목록과 같은 권한 검사 — 볼 수 없는 양식은 주소를 바꿔도 403. 글꼴은 next.config `outputFileTracingIncludes` |
 
 ## 관리자 라우트 (인증: proxy)
 
