@@ -157,7 +157,7 @@ describe('approvalNoticeText', () => {
       writings: [{ semester: 2, kind: 'word', items: ['가가'] }, { semester: 2, kind: 'sentence', items: ['나나 다다'] }] })
     expect(t).toContain('서울가곡초등학교 1-2, 2-1 학급의 읽기 선별검사 신청을 확인했습니다.')
     expect(t).toContain('- 1-2: AAA222'); expect(t).toContain('- 2-1: BBB333')
-    expect(t).toContain('1학년 반의 받아쓰기는 아래 낱말로'); expect(t).toContain('2학년 이상 반의 받아쓰기는 아래 문장으로')
+    expect(t).toContain('1학년 반의 받아쓰기는 아래 낱말로'); expect(t).toContain('2학년 반의 받아쓰기는 아래 문장으로')
     expect(t).toContain('화면에 나오는 낱말이나 문장을')
   })
 

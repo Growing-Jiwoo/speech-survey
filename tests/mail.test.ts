@@ -290,7 +290,7 @@ describe('승인 메일의 [비밀번호 정하기]와 여러 반', () => {
       writings: [W(1), W(2)] })
     expect(m.subject).toContain('예시초 2개 반')
     expect(m.html).toContain('AAA222'); expect(m.html).toContain('BBB333')
-    expect(m.html).toContain('1학년 반의 받아쓰기'); expect(m.html).toContain('2학년 이상 반의 받아쓰기')
+    expect(m.html).toContain('1학년 반의 받아쓰기'); expect(m.html).toContain('2학년 반의 받아쓰기')
   })
 })
 
