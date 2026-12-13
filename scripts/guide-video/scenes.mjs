@@ -1,0 +1,231 @@
+// scripts/guide-video/scenes.mjs — 안내 영상 두 편의 장면과 자막. 자막은 해요체·두 줄 이하, 버튼 이름은 화면 글자 그대로.
+// 영상은 담당자 제안(2026-12-13 사용자 전달 — 선생님들이 글을 잘 읽지 않는다), 형식(소리 없는 자막 영상)·자리(/guide)는 사용자 확정(2026-12-13).
+// 데이터는 전부 가짜다 — 학교는 녹화 브라우저에만 보이는 가짜 학교(학교 목록 응답을 바꿔 끼운다), 인물은 roster.csv, 문항은 FORMS_KEY 없는 가짜 문항.
+// 인쇄·내려받기·올리기·새 탭·데이터를 바꾸는 버튼은 누르지 않고 빨간 테두리(mark)로 가리키기만 한다.
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const BASE = 'http://localhost:3100'
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const REPO = path.resolve(HERE, '../..')
+const GW = 'http://127.0.0.1:54320'
+const PSQL = '/opt/homebrew/opt/postgresql@17/bin/psql'
+const T = { name: '김선생', email: 'teacher@example.com', password: 'guide-video-2026', school: '예시초등학교', grade: '1', classNo: '2' }
+const FAKE_SCHOOL_ID = 'GUIDE-VIDEO'
+// 로컬 시험 스택의 Postgres(127.0.0.1:54329)에만 붙는다 — 운영 DB 주소는 이 파일 어디에도 없다
+const sql = q => execFileSync(PSQL, ['-h', '127.0.0.1', '-p', '54329', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt', '-c', q], { encoding: 'utf8' })
+
+/** 영상의 가짜 선생님 기록을 로컬 DB에서 지운다 — 다시 찍을 때 같은 이메일로 신청할 수 있게(로컬 시험 스택만).
+ *  세션에 딸린 채점·녹음 행은 ON DELETE CASCADE, 명단(class_roster)·비밀번호 링크(teacher_links)도 CASCADE로 함께 지워진다 */
+function cleanLocal() {
+  sql(`begin;
+    delete from sessions where class_code_id in (select id from class_codes where teacher_email = '${T.email}');
+    delete from class_codes where teacher_email = '${T.email}';
+    delete from teacher_accounts where email = '${T.email}';
+    commit;`)
+}
+
+/** 학교 목록 응답을 가짜 학교 하나로 바꿔 끼운다 — 실제 학교 이름이 영상에 한 글자도 남지 않게(녹화 브라우저 안에서만).
+ *  지역 목록(index.json)은 그대로 둔다(교육청 이름뿐이다) */
+async function fakeSchool(p) {
+  await p.cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/schools/*.json', requestStage: 'Response' }] })
+  p.cdp.on('Fetch.requestPaused', async ({ requestId, request }) => {
+    const { body, base64Encoded } = await p.cdp.send('Fetch.getResponseBody', { requestId })
+    let text = base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body
+    if (!request.url.endsWith('/index.json')) text = JSON.stringify([{ id: FAKE_SCHOOL_ID, name: T.school, addr: '예시구' }]) // School = { id, name, addr }
+    await p.cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }], body: Buffer.from(text).toString('base64') })
+  })
+}
+
+// show-password.sh는 「로컬 관리자 비밀번호: …」 한 줄을 찍는다
+const adminPassword = () => execFileSync(path.join(REPO, 'scripts/local-stack/show-password.sh'), { encoding: 'utf8' }).trim().split(': ').at(-1)
+
+/** 관리자 승인(화면 밖) — 로컬 관리자 API로 영상의 신청을 승인해 승인 메일이 가짜 메일함에 쌓이게 한다 */
+async function approve() {
+  const login = await fetch(`${BASE}/api/admin/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: adminPassword() }) })
+  if (!login.ok) throw new Error(`관리자 로그인 실패 ${login.status}`)
+  const cookie = login.headers.get('set-cookie')?.split(';')[0]
+  const id = sql(`select id from class_codes where teacher_email = '${T.email}' and status = 'pending' limit 1`).trim()
+  const r = await fetch(`${BASE}/api/admin/codes/${id}/approve`, { method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: '{}' })
+  if (!r.ok) throw new Error(`승인 실패 ${r.status} ${await r.text()}`)
+}
+
+async function lastMail() {
+  const mails = await (await fetch(`${GW}/__local/mails`)).json()
+  return mails.filter(m => JSON.stringify(m.body.to).includes(T.email)).at(-1)?.body
+}
+
+/** 결과 목록에 보일 가짜 채점 결과 — 명단 다섯 명 중 1~3번은 「제출·채점 끝」(양호·주의·위험 한 명씩), 4번은 「제출·스캔본 기다림」,
+ *  5번은 검사 전으로 둔다 — 「검사 진행」 네 단계가 모두 살아 있는 반(기록지 인쇄·검사 실시·스캔본 올리기·결과지 받기).
+ *  가짜 선생님의 반에만 넣는다 — 넣기 전에 그 반의 세션을 지워 teacher만 다시 찍어도 겹치지 않고, cleanLocal()도 세션째 지운다(채점 행은 CASCADE).
+ *  문항 코드는 1학년 2학기 양식(KODYS-G1-S2 — lib/forms·lib/items): 낱말 읽기 rw01~14(녹음 쪽 p_rw_meaning·p_rw_nonsense),
+ *  문장 읽기 rs01~04(쪽 p_rs01~04, 어절은 가장 짧은 문장의 상한 7 이하로), 낱말 쓰기 ww01~10(스캔본 방식 — 쓰기 답이 있으면 「채점됨」).
+ *  녹음 행이 없으면 제출된 검사는 미녹음(0점)으로 채점되므로 녹음 행도 넣는다 — 파일은 없다(이 영상은 녹음을 열지 않는다).
+ *  판정 기준(lib/forms 기준표): 낱말 읽기 ≤12 주의·≤9 위험, 문장 10초당 ≤8.12 주의·≤5.43 위험, 쓰기 ≤7 주의·≤4 위험 */
+function fakeResults() {
+  sql(`begin;
+    delete from sessions where class_code_id in (select id from class_codes where teacher_email = '${T.email}');
+    with c as (select * from class_codes where teacher_email = '${T.email}' and status = 'active' order by created_at desc limit 1),
+    kids(no, name, gender, birth, word_ok, sent_words, sent_sec, write_ok) as (values
+      (1, '김하늘', '여', '190514', 13, 7, 7.0, 9),     -- 양호: 14 중 13 · 28어절/28초 → 10.0 · 10 중 9
+      (2, '이도윤', '남', '190802', 11, 7, 7.0, 9),     -- 주의: 낱말 읽기만 11
+      (3, '박서연', '여', '191123', 7, 2, 15.0, 3),     -- 위험: 7 · 8어절/60초 → 1.33 · 3
+      (4, '최준우', '남', '190207', 12, 6, 6.0, null)), -- 쓰기 기록지(스캔본) 기다림
+    s as (
+      insert into sessions (class_code_id, child_no, school_region, school_id, school_name, birth_ymd, grade, class_no, gender,
+        child_name, teacher_name, teacher_email, started_at, submitted_at, form_id, writing_mode)
+      select c.id, k.no, c.school_region, c.school_id, c.school_name, k.birth, c.grade, c.class_no, k.gender, k.name,
+        c.teacher_name, c.teacher_email, d.t + k.no * interval '8 minutes', d.t + k.no * interval '8 minutes' + interval '6 minutes',
+        'KODYS-G1-S2', 'scan'
+      from c, kids k,
+        -- 어제 오전 10시(한국 시각) — 검사일 칸이 한 날짜로 보이게
+        (select (date_trunc('day', now() at time zone 'Asia/Seoul') - interval '1 day' + interval '10 hours') at time zone 'Asia/Seoul' as t) d
+      returning id, child_no),
+    sk as (select s.id, k.* from s join kids k on k.no = s.child_no),
+    rec as (insert into recordings (session_id, item_code, attempt_no, audio_path, duration_sec)
+      select sk.id, pg, 1, 'guide-video/' || sk.id || '/' || pg || '.webm', 5 from sk,
+        unnest(array['p_rw_meaning', 'p_rw_nonsense', 'p_rs01', 'p_rs02', 'p_rs03', 'p_rs04']) pg),
+    rm as (insert into reading_marks (session_id, item_code, correct)
+      select sk.id, 'rw' || lpad(i::text, 2, '0'), i <= sk.word_ok from sk, generate_series(1, 14) i),
+    ss as (insert into sentence_scores (session_id, item_code, words)
+      select sk.id, 'rs0' || i, sk.sent_words from sk, generate_series(1, 4) i),
+    st as (insert into sentence_times (session_id, item_code, seconds)
+      select sk.id, 'rs0' || i, sk.sent_sec from sk, generate_series(1, 4) i),
+    wa as (insert into writing_answers (session_id, item_code, can_write)
+      select sk.id, 'ww' || lpad(i::text, 2, '0'), i <= sk.write_ok from sk, generate_series(1, 10) i where sk.write_ok is not null)
+    select count(*) from s;
+    commit;`)
+}
+
+const visible = sel => `[...document.querySelectorAll(${JSON.stringify(sel)})].filter(e => e.offsetParent !== null)`
+const button = (text, sel = 'button') => `${visible(sel)}.find(e => e.textContent.replace(/\\s+/g, ' ').trim() === ${JSON.stringify(text)})`
+const startsWith = (text, sel = 'button') => `${visible(sel)}.find(e => e.textContent.replace(/\\s+/g, ' ').trim().startsWith(${JSON.stringify(text)}))`
+
+export const SCENES = {
+  apply: {
+    async prepare(p) { cleanLocal(); await fakeSchool(p) },
+    async run(p) {
+      await p.card('선별검사 신청 방법')
+      await p.goto(`${BASE}/apply`)
+      await p.say('신청 화면에서 학급 정보와\n학생 명단을 보내요.')
+      await p.click(button('담임'))
+      await p.mark(button('기초학습 담당'), '담임 선생님은 [담임]을 눌러요.\n여러 반을 맡으셨다면 [기초학습 담당]을 눌러요.')
+      await p.say('지역을 고르고, 학교 이름으로 찾아 골라요.', 2600)
+      await p.click(`document.querySelector('[aria-label="지역 선택"]')`)
+      await p.click(startsWith('서울', '[role=option]'))
+      await p.type(`document.querySelector('[aria-label="학교 검색"]')`, '예시')
+      await p.click(startsWith(T.school))
+      await p.say('학년과 반, 선생님 성함을 넣어요.', 2600)
+      await p.click(`document.querySelector('#ap-grade')`); await p.click(button(`${T.grade}학년`, '[role=option]'))
+      await p.click(`document.querySelector('#ap-class')`); await p.click(button(`${T.classNo}반`, '[role=option]'))
+      await p.type(`document.querySelector('#ap-teacher')`, T.name)
+      await p.say('이메일은 선생님 페이지 아이디가 돼요.\n확인 칸에 한 번 더 넣어요.')
+      await p.type(`document.querySelector('#ap-email')`, T.email, { delay: 30 })
+      await p.type(`document.querySelector('#ap-email2')`, T.email, { delay: 30 })
+      await p.mark(button('파일 선택'), '[파일 선택]을 눌러 학급 명단 파일을 올려요.\n번호, 이름, 성별, 생년월일 네 칸만 써요.')
+      await p.setFiles('input[type=file][accept=".xlsx,.csv"]:not([multiple])', [path.join(HERE, 'roster.csv')])
+      await p.mark(`document.querySelector('[aria-label="1번째 줄 이름"]')?.closest('table')`,
+        '올린 명단은 여기서 확인하고 고칠 수 있어요.', 3200)
+      await p.say('검사 안내를 읽고 동의 세 곳에 체크해요.', 2600)
+      const unchecked = `[...document.querySelectorAll('input[type=checkbox]')].filter(c => !c.checked)`
+      const boxes = await p.ev(`${unchecked}.length`)
+      for (let i = 0; i < boxes; i++) await p.click(`(${unchecked}[0].closest('label') ?? ${unchecked}[0])`, { pause: 250 })
+      await p.say('[신청하기]를 누르면 끝이에요.', 2400)
+      await p.click(button('신청하기'))
+      await p.waitFor(`document.body.innerText.includes('신청이 접수됐어요')`)
+      await p.ev('window.__capTop(false)')  // [신청하기] 때 위로 올린 자막을 접수 화면에서는 다시 아래로
+      await p.say('담당자가 확인하고 승인하면\n이메일로 학급 코드가 와요.', 3400)
+      await approve()
+      const mail = await lastMail()
+      if (!mail) throw new Error('승인 메일이 가짜 메일함에 없어요')
+      const pw = mail.html.match(/href="(http:\/\/localhost:3100\/teacher\/password[^"]+)"/)?.[1]?.replace(/&amp;/g, '&')
+      if (!pw) throw new Error('승인 메일에 [비밀번호 정하기] 링크가 없어요')
+      // 메일 글자의 로컬 주소는 그리기 전에 바꾼다(링크 주소는 화면에 보이지 않는다)
+      const shown = mail.html.split('http://localhost:3100').join('https://lidislab.com')
+      const frame = '<!doctype html><meta charset="utf-8"><body style="margin:0;background:#eef1f6;font-family:\'Apple SD Gothic Neo\',sans-serif">'
+        + '<div style="max-width:760px;margin:24px auto;background:#fff;border-radius:14px;box-shadow:0 2px 10px rgb(0 0 0/.08)">'
+        + `<div style="padding:16px 24px;border-bottom:1px solid #e4e7ec;font-size:14px;color:#6b7482">받은편지함 · <b style="color:#1b2230">${mail.subject}</b></div>`
+        + `<div style="padding:8px 12px">${shown}</div></div>`
+      await p.goto('data:text/html;charset=utf-8,' + encodeURIComponent(frame))
+      await p.say('승인 메일에 학급 코드가 있어요.', 2800)
+      await p.mark(`[...document.querySelectorAll('a')].find(a => a.textContent.trim() === '비밀번호 정하기')`,
+        '처음이면 [비밀번호 정하기]를 눌러\n선생님 페이지 비밀번호를 정해요.', 3600)
+      await p.goto(pw)
+      await p.say('이메일이 아이디예요.\n비밀번호를 두 번 넣어요.', 2800)
+      await p.type(`document.querySelector('#p-new')`, T.password, { delay: 30 })
+      await p.type(`document.querySelector('#p-again')`, T.password, { delay: 30 })
+      await p.say('[저장하고 들어가기]를 누르면\n선생님 페이지가 열려요.', 2800)
+      await p.click(button('저장하고 들어가기'))
+      await p.waitFor(`location.pathname === '/teacher' && document.body.innerText.includes('검사 진행')`, 20000)
+      await p.sleep(800)
+      await p.say('이제 선생님 페이지에서 검사를 진행해요.', 3000)
+      await p.hush()
+      await p.card('다음 영상: 선생님 페이지 사용법', 'lidislab.com/guide 에서 볼 수 있어요')
+    },
+  },
+
+  teacher: {
+    async prepare() {
+      const has = sql(`select count(*) from teacher_accounts where email = '${T.email}' and password_hash is not null`).trim()
+      if (has !== '1') throw new Error('apply 영상을 먼저 찍어 주세요(가짜 선생님 계정과 비밀번호가 필요해요)')
+      fakeResults()
+    },
+    async run(p) {
+      const dialogBtn = text => button(text, '[role=dialog] button, dialog button')
+      const filter = text => startsWith(text, '[aria-label="판정으로 걸러 보기"] button')
+      const resultsTable = `[...document.querySelectorAll('table')].find(t => t.textContent.includes('판정'))`
+      await p.card('선생님 페이지 사용법')
+      await p.goto(`${BASE}/teacher/login`)
+      await p.say('lidislab.com/teacher 에서\n신청한 이메일과 비밀번호로 들어가요.', 3600)
+      await p.type(`document.querySelector('#t-email')`, T.email, { delay: 30 })
+      await p.type(`document.querySelector('#t-pw')`, T.password, { delay: 30 })
+      await p.click(button('들어가기'))
+      await p.waitFor(`location.pathname === '/teacher' && document.body.innerText.includes('검사 진행')`, 20000)
+      await p.sleep(800)
+      await p.mark(`[document.querySelector('main h1'), document.querySelector('main h1 + p')]`,
+        '선생님 페이지예요. 맨 위에 반과 학급 코드가 있어요.', 3600)
+      await p.mark(`document.querySelector('#steps-title')?.closest('section')`, '검사는 「검사 진행」 네 단계 순서대로 해요.\n지금 할 단계가 파란색으로 보여요.', 4400)
+      await p.mark(button('기록지 인쇄'), '① [기록지 인쇄] 검사 전에 학생마다\n쓰기 기록지를 한 장씩 뽑아 나눠 줘요.', 4400)
+      await p.mark(button('검사 실시'), '② [검사 실시]를 누르면 이 기기가\n학생 검사 화면으로 바뀌어요.', 4000)
+      await p.click(button('검사 실시'))
+      await p.say('태블릿 같은 다른 기기에서는\n검사 주소에서 학급 코드를 넣으면 돼요.', 4200)
+      await p.click(dialogBtn('취소'))
+      await p.mark(button('스캔본 올리기'), '③ 검사가 끝나면 쓰기 기록지를 스캔해\n[스캔본 올리기]로 올려요.', 4200)
+      await p.say('반 전체를 한 파일로 올려도 돼요.\n기록지의 QR로 누구 것인지 알아서 붙여요.', 4400)
+      await p.mark(button('결과지 받기'), '④ 채점이 끝나면 [결과지 받기]로\n결과지를 받아요.', 4000)
+      await p.mark(resultsTable, '학생별 결과는 여기서 봐요.\n과제별 점수와 판정이 나와요.', 4400)
+      await p.mark(`document.querySelector('[aria-label="판정으로 걸러 보기"]')`, '판정은 양호·주의·위험으로 나와요.', 3400)
+      await p.click(filter('위험'))
+      await p.say('[위험]을 누르면 위험 학생만 보여요.', 3200)
+      await p.mark(startsWith('위험', 'button.btn-ghost'), '걸러 본 학생의 결과지를\n한 번에 받을 수도 있어요.', 3800)
+      await p.click(filter('전체'))
+      await p.mark(button('선택한 결과지 받기'), '학생을 체크하고 [선택한 결과지 받기]로\n골라 받을 수도 있어요.', 4200)
+      await p.mark(button('명단에서 빼기'), '전학 간 학생은 이름 아래\n[명단에서 빼기]로 명단에서 빼요.', 4000)
+      await p.mark(button('학생 추가'), '새로 온 학생은 [학생 추가]로 넣어요.', 3400)
+      await p.mark(button('문항 보기'), '받아쓰기 문항은 맨 아래에서 봐요.\n[문항 보기]를 누르면 펼쳐져요.', 3800)
+      // 문항 글자는 녹화에서만 흐리게 — 가짜 문항이지만 영상에 문항 목록이 남지 않게
+      await p.ev(`document.head.append(Object.assign(document.createElement('style'), { textContent: '#dictation-body ol { filter: blur(7px) }' }))`)
+      await p.click(button('문항 보기'))
+      await p.waitFor(`${button('PDF 받기')}`, 15000)
+      await p.mark(button('PDF 받기'), '맡은 학년의 문항이 나와요.\n[PDF 받기]를 누르면 PDF로 받아요.', 3800)
+      await p.click(button('접기'))
+      await p.ev('window.scrollTo({ top: 0, behavior: "smooth" })'); await p.sleep(1000)
+      await p.mark(`[...document.querySelectorAll('header a')].find(a => a.textContent.trim() === '사용법 영상')`,
+        '이 영상은 위의 [사용법 영상]에서 다시 볼 수 있어요.', 3600)
+      await p.mark(button('나가기'), '다 쓰면 [나가기]를 눌러 주세요.\n3시간이 지나면 저절로 나가져요.', 4200)
+      await p.mark(button('검사 실시'), '이제 이 기기에서 검사를 시작해 볼게요.\n[검사 실시]를 눌러요.', 3800)
+      await p.click(button('검사 실시'))
+      await p.mark(dialogBtn('이 기기에서 시작'), '[이 기기에서 시작]을 누르면\n선생님 페이지가 닫히고 검사 화면이 열려요.', 4200)
+      await p.click(dialogBtn('이 기기에서 시작'))
+      await p.waitFor(`location.pathname === '/'`, 20000)
+      await p.sleep(1500)
+      await p.mark(`document.querySelector('#code')`, '학생 검사 화면이에요.\n학급 코드가 미리 들어가 있어요.', 3800)
+      await p.mark(`[document.querySelector('label[for=pick]'), document.querySelector('#pick')]`, '검사할 학생을 골라 시작해요.', 3200)
+      await p.mark(`[...document.querySelectorAll('a')].find(a => a.textContent.trim() === '선생님 페이지로 가기')`,
+        '선생님 페이지로 돌아갈 때는\n[선생님 페이지로 가기]를 눌러요.', 4200)
+      await p.hush()
+      await p.card('궁금한 점은 담당자에게 물어봐 주세요', 'lidislab.com/guide 에서 다시 볼 수 있어요')
+    },
+  },
+}
