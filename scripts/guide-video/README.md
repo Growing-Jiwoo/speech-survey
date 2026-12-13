@@ -17,6 +17,7 @@ macOS AVFoundation(Swift)으로 H.264 MP4(1920×1080, 30fps)를 굽는다. 새 �
 신청 화면(`/apply`), 선생님 페이지(`/teacher`), 승인 메일(`lib/mail.ts` `approvedMail`), 비밀번호 정하기·로그인 화면,
 시작 화면(`/`)이 **눈에 띄게 바뀌었을 때** — 버튼 이름·자리·단계가 바뀌면 영상과 화면이 어긋난다. 자막의 버튼 이름은 화면 글자 그대로
 `[ ]`에 적어 두었으므로 버튼 이름을 바꾸면 `scenes.mjs`의 자막과 선택자도 함께 고친다.
+학기·양식이 바뀔 때도 다시 만든다 — 영상에 「2026학년도 2학기」와 2학기 양식(`KODYS-G1-S2`) 화면이 찍혀 있어, 새 1학기 양식이 들어오면 다시 찍는다.
 
 ## 어떻게
 
@@ -26,6 +27,11 @@ scripts/guide-video/make.sh            # 두 편 다(약 5분). 한 편만: make
 scripts/local-stack/down.sh
 ```
 
+- **사전 점검** — `record.mjs`는 크롬을 띄우기 전에, `make.sh`는 시작할 때 한 번 `scenes.mjs`의 `preflight()`를 돈다. 로컬 게이트웨이(`127.0.0.1:54320/__local/health`)가 답하고,
+  `scripts/local-stack/.env.local-stack`의 `FORMS_KEY`가 비어 있고(그 한 줄만 읽는다 — 값은 찍지 않는다), `localhost:3100`의 앱이 이 스크립트가 쓰는 로컬 DB를 읽을 때만 통과한다
+  (임시 활성 학급 코드를 로컬 DB에 넣고 `/api/sessions/verify-code`에 물어 같은 학교 이름이 오는지 본다 — 임시 행은 곧 지운다).
+  운영 env로 띄운 서버에는 신청 행·메일이 생기고, 진짜 문항이 있으면 승인 메일 프레임에 흐림 없이 찍혀 공개 저장소에 남기 때문에 통과하지 못하면 멈춘다. 점검만 하려면 `node scripts/guide-video/record.mjs check`(통과하면 `OK` 한 줄).
+- `scenes.mjs`는 로컬 DB를 Homebrew Postgres 17의 `psql`(`/opt/homebrew/opt/postgresql@17/bin/psql`)로 만진다 — 로컬 스택 README와 같은 전제.
 - `teacher`는 `apply`가 만든 가짜 선생님 계정(비밀번호까지 정한 것)을 쓴다 — 처음이거나 로컬 DB를 지웠으면 `apply`부터.
 - `apply`는 시작할 때 가짜 선생님(`teacher@example.com`)의 로컬 행(세션·학급 코드·명단·계정·비밀번호 링크)을 지우고 새로 신청한다 — 몇 번이고 다시 돌려도 된다.
 - 다시 찍다 `429`(공개 API의 메모리 레이트리밋)에 걸리면 `scripts/local-stack/app.sh stop && scripts/local-stack/app.sh start`.
@@ -60,9 +66,9 @@ scripts/local-stack/down.sh
 
 | 파일 | 내용 |
 |---|---|
-| `make.sh` | 녹화 → 굽기 → 크기 확인 → `public/videos/`로 복사 → 포스터(1.2초 장면 = 제목 카드) |
-| `record.mjs` | 헤드리스 크롬을 띄워(창 960×540 CSS 화소 × 2배 = 1920×1080) 장면을 돌리며 스크린캐스트 프레임과 시각표(`frames.json`)를 남긴다. 자막 막대·누른 자리 고리·가리키는 테두리·제목 카드·글자 바꾸기는 녹화 브라우저에만 얹는다 |
-| `scenes.mjs` | 두 영상의 흐름과 자막(해요체, 두 줄 이하, 버튼 이름은 화면 글자 그대로), 가짜 학교·가짜 결과·로컬 승인 |
+| `make.sh` | 사전 점검(`record.mjs check`) → 녹화 → 굽기 → 크기 확인 → `public/videos/`로 복사 → 포스터(1.2초 장면 = 제목 카드) |
+| `record.mjs` | 사전 점검 뒤 헤드리스 크롬을 띄워(창 960×540 CSS 화소 × 2배 = 1920×1080) 장면을 돌리며 스크린캐스트 프레임과 시각표(`frames.json`)를 남긴다. 자막 막대·누른 자리 고리·가리키는 테두리·제목 카드·글자 바꾸기는 녹화 브라우저에만 얹는다 |
+| `scenes.mjs` | 두 영상의 흐름과 자막(해요체, 두 줄 이하, 버튼 이름은 화면 글자 그대로), 가짜 학교·가짜 결과·로컬 승인·사전 점검(`preflight`) |
 | `encode.swift` | 프레임 + 시각표 → 30fps H.264 MP4(`BITRATE`, 기본 1000000). 스크린캐스트는 화면이 바뀔 때만 프레임을 보내므로 멈춘 구간은 앞 프레임을 되풀이한다 |
 | `thumb.swift` | MP4의 한 장면 → JPEG(포스터·눈으로 확인) |
 | `roster.csv` | 신청 영상에서 올리는 가상 학급 명단 |

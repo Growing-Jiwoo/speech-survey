@@ -1,8 +1,9 @@
 // scripts/guide-video/scenes.mjs — 안내 영상 두 편의 장면과 자막. 자막은 해요체·두 줄 이하, 버튼 이름은 화면 글자 그대로.
-// 영상은 담당자 제안(2026-12-13 사용자 전달 — 선생님들이 글을 잘 읽지 않는다), 형식(소리 없는 자막 영상)·자리(/guide)는 사용자 확정(2026-12-13).
+// 영상은 담당자 제안(2026-12-13 사용자 전달 — 선생님들이 글을 잘 읽지 않는다), 형식(소리 없는 자막 영상)·자리(/guide)는 사용자 확정(2026-12-13 — 담당자 회신 아님).
 // 데이터는 전부 가짜다 — 학교는 녹화 브라우저에만 보이는 가짜 학교(학교 목록 응답을 바꿔 끼운다), 인물은 roster.csv, 문항은 FORMS_KEY 없는 가짜 문항.
 // 인쇄·내려받기·올리기·새 탭·데이터를 바꾸는 버튼은 누르지 않고 빨간 테두리(mark)로 가리키기만 한다.
 import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,6 +16,44 @@ const T = { name: '김선생', email: 'teacher@example.com', password: 'guide-vi
 const FAKE_SCHOOL_ID = 'GUIDE-VIDEO'
 // 로컬 시험 스택의 Postgres(127.0.0.1:54329)에만 붙는다 — 운영 DB 주소는 이 파일 어디에도 없다
 const sql = q => execFileSync(PSQL, ['-h', '127.0.0.1', '-p', '54329', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt', '-c', q], { encoding: 'utf8' })
+
+// 사전 점검에 쓰는 임시 학급 코드의 문자 — lib/schema.ts의 CODE_ALPHABET·CODE_LEN과 같다(혼동 문자 제외 대문자+숫자 6자)
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CODE_LEN = 6
+const PREFLIGHT_SCHOOL = '사전점검임시초등학교'  // 가짜 학교 — 점검이 끝나면 이 이름의 행은 남지 않는다
+const STACK_ENV = path.join(REPO, 'scripts/local-stack/.env.local-stack')
+
+/** 녹화 전 사전 점검 — 「로컬 시험 스택의 앱이고 가짜 문항」일 때만 통과한다. 아니면 한국어 메시지로 throw.
+ *  막으려는 일: (1) 3100에 운영 env로 띄운 개발 서버가 떠 있으면 apply 장면이 운영 DB에 신청 행을 만들고 메일을 보낸다.
+ *  (2) 로컬 스택에 진짜 FORMS_KEY가 들어 있으면 승인 메일 프레임에 실제 받아쓰기 문항이 흐림 없이 찍혀 공개 저장소 이력에 남는다.
+ *  env 파일은 FORMS_KEY 한 줄만 본다(다른 값은 읽어도 쓰지 않고 찍지 않는다) */
+export async function preflight() {
+  // 1. 로컬 게이트웨이(Supabase·메일 흉내)가 답하는가
+  const gw = await fetch(`${GW}/__local/health`, { signal: AbortSignal.timeout(3000) }).catch(() => null)
+  if (!gw?.ok) throw new Error(`로컬 게이트웨이(${GW})가 답하지 않아요 — scripts/local-stack/up.sh, seed.sh, app.sh start 먼저`)
+  // 2. 로컬 스택 env의 FORMS_KEY가 비어 있는가(= 가짜 문항)
+  if (!fs.existsSync(STACK_ENV)) throw new Error('scripts/local-stack/.env.local-stack이 없어요 — 로컬 시험 스택이 아니에요. scripts/local-stack/up.sh 먼저')
+  const keyLine = fs.readFileSync(STACK_ENV, 'utf8').split('\n').find(l => l.startsWith('FORMS_KEY='))
+  if (!keyLine || !/^FORMS_KEY=''/.test(keyLine))
+    throw new Error('로컬 스택 env의 FORMS_KEY가 비어 있지 않거나 없어요 — 실제 문항이 영상에 찍힐 수 있어 멈춰요(값은 찍지 않아요)')
+  // 3. BASE의 앱이 이 스크립트가 쓰는 로컬 DB를 읽는가 — 임시 활성 학급 코드를 넣고 앱에 물어 본다
+  const code = Array.from({ length: CODE_LEN }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('')
+  try {
+    // 이전 점검이 중간에 죽어 남긴 행이 있으면 먼저 지운다. 열은 scripts/local-stack/seed.sql과 같다
+    sql(`delete from class_codes where school_name = '${PREFLIGHT_SCHOOL}';
+      insert into class_codes (code, school_region, school_id, school_name, grade, class_no, teacher_name, teacher_phone, teacher_email, status, applied_at)
+      values ('${code}', 'busan', 'PREFLIGHT', '${PREFLIGHT_SCHOOL}', 1, 1, '점검선생', '01000000000', 'preflight@example.com', 'active', now());`)
+    const res = await fetch(`${BASE}/api/sessions/verify-code`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), signal: AbortSignal.timeout(8000),
+    }).catch(() => null)
+    if (!res) throw new Error(`${BASE}가 열리지 않아요 — scripts/local-stack/app.sh start 먼저`)
+    const data = res.status === 200 ? await res.json().catch(() => null) : null
+    if (data?.schoolName !== PREFLIGHT_SCHOOL)
+      throw new Error(`${BASE}의 앱이 로컬 시험 스택이 아니에요(임시 학급 코드 조회가 ${res.status}) — 운영 env로 띄운 서버일 수 있어 멈춰요. app.sh stop 뒤 scripts/local-stack/app.sh start`)
+  } finally {
+    sql(`delete from class_codes where school_name = '${PREFLIGHT_SCHOOL}'`)
+  }
+}
 
 /** 영상의 가짜 선생님 기록을 로컬 DB에서 지운다 — 다시 찍을 때 같은 이메일로 신청할 수 있게(로컬 시험 스택만).
  *  세션에 딸린 채점·녹음 행은 ON DELETE CASCADE, 명단(class_roster)·비밀번호 링크(teacher_links)도 CASCADE로 함께 지워진다 */

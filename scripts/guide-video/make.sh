@@ -10,6 +10,7 @@ OUT="$REPO/public/videos"
 LIMIT=$((20 * 1024 * 1024))  # 한 편 20MB 이하 — 넘으면 BITRATE를 낮춰 다시
 names=("$@"); [ ${#names[@]} -eq 0 ] && names=(apply teacher)
 mkdir -p "$OUT" "$WORK"
+node "$HERE/record.mjs" check  # 로컬 시험 스택(가짜 문항)인지 한 번 확인 — 아니면 여기서 멈춘다(set -e)
 for n in "${names[@]}"; do
   node "$HERE/record.mjs" "$n" "$WORK"
   swift "$HERE/encode.swift" "$WORK/$n/frames.json" "$WORK/$n.mp4"

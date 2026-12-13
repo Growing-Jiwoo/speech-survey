@@ -1,11 +1,12 @@
 // scripts/guide-video/record.mjs — 로컬 시험 스택(http://localhost:3100)을 헤드리스 크롬으로 조작하며 화면을 녹화한다.
 // 쓰는 법: node scripts/guide-video/record.mjs <apply|teacher> <작업 폴더>  → <작업 폴더>/<이름>/frames/*.jpg + frames.json
-// 운영에 닿지 않는다(BASE는 로컬). 화면에 보이는 localhost 주소와 바꿀 글자(scenes의 replace)는 녹화 표시에서만 바꾼다.
+//         node scripts/guide-video/record.mjs check  → 사전 점검만(로컬 스택·빈 FORMS_KEY·앱이 같은 로컬 DB를 읽는지)
+// 운영에 닿지 않는다(BASE는 로컬, 녹화 전에 preflight가 로컬 스택이 맞는지 확인한다). 화면에 보이는 localhost 주소와 바꿀 글자(scenes의 replace)는 녹화 표시에서만 바꾼다.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BASE, SCENES } from './scenes.mjs'
+import { SCENES, preflight } from './scenes.mjs'
 
 const CHROME = process.env.CHROME
   || `${os.homedir()}/Library/Caches/ms-playwright/chromium-1234/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`
@@ -183,9 +184,12 @@ function hands(cdp) {
 }
 
 const [,, name, workDir] = process.argv
+// 크롬을 띄우기 전에 로컬 시험 스택(가짜 문항)인지 확인한다 — 아니면 멈춘다(scenes.mjs preflight). `record.mjs check`는 이 점검만 한다
+const check = async () => { try { await preflight() } catch (e) { console.error(`사전 점검 실패 — ${e.message}`); process.exit(1) } }
+if (name === 'check') { await check(); console.log('OK — 로컬 시험 스택(가짜 문항)이에요. 녹화해도 돼요'); process.exit(0) }
 const scene = SCENES[name]
-if (!scene || !workDir) { console.error('쓰는 법: node scripts/guide-video/record.mjs <apply|teacher> <작업 폴더>'); process.exit(2) }
-if (!(await fetch(BASE).catch(() => null))?.ok) { console.error(`${BASE}가 열리지 않아요 — scripts/local-stack/up.sh, app.sh start 먼저`); process.exit(1) }
+if (!scene || !workDir) { console.error('쓰는 법: node scripts/guide-video/record.mjs <apply|teacher> <작업 폴더>  (점검만: node scripts/guide-video/record.mjs check)'); process.exit(2) }
+await check()
 const cdp = await launch()
 try {
   for (const m of ['Page.enable', 'Runtime.enable', 'DOM.enable', 'Network.enable']) await cdp.send(m)
