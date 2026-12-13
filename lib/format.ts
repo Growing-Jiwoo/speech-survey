@@ -196,6 +196,11 @@ export function progressSteps(kinds: WritingNotice['kind'][]): [string, string][
 /** 4단계 아래 한 줄 — 학생용 기기가 여럿인 반. [검사 실시]는 누른 기기만 학생 화면으로 바꾼다 */
 export const directStartLine = (surveyUrl: string) => `다른 기기에서는 ${surveyUrl} 에 접속해 학급 코드를 입력하면 검사를 시작할 수 있습니다.`
 
+/** 사용법 영상 줄 — 승인 안내 3채널(메일 HTML·평문·관리자 복사)이 함께 쓴다. 담당자 제안(2026-12-13 사용자 전달) 안내 영상을 승인
+ *  안내에도 건다(사용자 확정 2026-12-13 — 담당자 회신 아님). 받는 분은 신청을 마쳤으니 선생님 페이지 사용법 절(#teacher)로 보낸다 */
+export const GUIDE_LEAD = '선생님 페이지 사용법은 영상으로도 보실 수 있습니다:'
+export const guideUrl = (surveyUrl: string) => `${surveyUrl}/guide#teacher`
+
 /** 「그 밖에」 — 명단 빼기·추가(빼기·기록 유지는 사용자 확정 2026-11-05, 추가는 담당자 요청 2026-11-29)와 보관 부탁 */
 export const OTHER_LINES = [
   '전학 간 학생은 「명단에서 빼기」로, 새로 온 학생은 [학생 추가]로 명단을 고칠 수 있습니다. 뺀 학생의 검사 기록은 남습니다.',
@@ -269,6 +274,7 @@ export function approvalNoticeText(v: ApprovalNotice): string {
       : ['학급 코드', ...v.classes.map(c => `- ${gradeClassLabel(c.grade, c.classNo)}: ${c.code}`)]),
     `선생님 페이지: ${v.surveyUrl}/teacher`,
     loginLine(),
+    `${GUIDE_LEAD} ${guideUrl(v.surveyUrl)}`,
     '',
     '검사 진행(선생님 페이지)',
     ...progressSteps(v.writings.map(w => w.kind)).map(([b, t], i) => `${i + 1}. ${b} ${t}`),

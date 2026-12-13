@@ -1,6 +1,6 @@
 // components/teacher/TeacherHome.tsx — 선생님 페이지 본문(체크리스트 3.11·3.12·3.15). 배치는 설계 문서
 // docs/superpowers/specs/2026-11-27-teacher-page-design.md(사용자 확정 2026-11-27, 담당자 확인 2026-11-29).
-//  · 머리: 로고 + [비밀번호 바꾸기] · [나가기]
+//  · 머리: 로고 + 「사용법 영상」(새 탭 /guide#teacher) · [비밀번호 바꾸기] · [나가기]
 //  · 반 고르기: 이메일 하나에 반이 여럿이면(기초학습 담당) 반 단추
 //  · 고른 반: 결과지 화면(ResultsView)을 선생님 모드로 — 검사 진행 네 단계, 판정 필터, 학생 추가. 반마다 서버가 내준 3시간 결과지
 //    토큰으로 메일 링크와 같은 라우트를 쓴다(GET /api/teacher/classes).
@@ -133,6 +133,8 @@ export function TeacherHome() {
         <Blip variant="logo" className="h-8 w-8" />
         <span className="text-sm font-bold text-ink-soft">KODYS 선생님</span>
         <nav aria-label="계정" className="ml-auto flex items-center gap-1.5">
+          {/* 사용법 영상 — 담당자 제안(2026-12-13 사용자 전달), 사용자 확정(같은 날). 새 탭: 이 화면(로그인 3시간)을 떠나지 않게 */}
+          <a href="/guide#teacher" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2.5 py-2 text-[13px] font-bold text-ink-soft transition hover:bg-white">사용법 영상</a>
           <Link href="/teacher/password" className="rounded-lg px-2.5 py-2 text-[13px] font-bold text-ink-soft transition hover:bg-white">비밀번호 바꾸기</Link>
           <button type="button" onClick={() => void leave(toLogin)} className="btn-ghost h-9 px-3.5 text-[13px]">나가기</button>
         </nav>

@@ -634,6 +634,8 @@ export default function StartPage() {
           기록지 인쇄, 스캔본 올리기, 결과지 받기, 받아쓰기 문항은 선생님 페이지에서 해요.
         </p>
         <a href="/teacher/login" className="btn-ghost mt-3 h-12 w-full">선생님 페이지로 가기</a>
+        <a href="/guide#teacher" target="_blank" rel="noopener noreferrer"
+          className="mt-2.5 block text-center text-[13px] font-bold text-blue underline underline-offset-2">사용법 영상 보기</a>
       </section>
       <p className="mt-auto pt-6 text-center text-[12px] text-ink-mute">녹음된 목소리는 검사 확인 용도로만 사용돼요.</p>
 

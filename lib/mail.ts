@@ -7,7 +7,7 @@
 // (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
-import { OTHER_LINES, WRITING_PREVIEW_TITLE, classesPhrase, directStartLine, gradeClassLabel, loginLine, progressSteps, roleLabel, writingNoticeLead, type ApprovalNotice } from './format'
+import { GUIDE_LEAD, OTHER_LINES, WRITING_PREVIEW_TITLE, classesPhrase, directStartLine, gradeClassLabel, guideUrl, loginLine, progressSteps, roleLabel, writingNoticeLead, type ApprovalNotice } from './format'
 
 const ENDPOINT = 'https://api.resend.com/emails'
 
@@ -205,6 +205,8 @@ export function approvedMail(v: ApprovalNotice & {
       ${v.passwordUrl ? `<p style="margin:8px 0 0;font-size:13px;color:${C.mute}">이 버튼은 7일 동안 한 번만 쓸 수 있습니다.</p>` : ''}
       <p style="margin:4px 0 0;font-size:13px;color:${C.mute}">선생님 페이지 주소
         <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(teacherUrl)}" style="color:${C.blue};word-break:break-all">${escapeHtml(teacherUrl)}</a></p>
+      <p style="margin:4px 0 0;font-size:13px;color:${C.mute}">${escapeHtml(GUIDE_LEAD)}
+        <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(guideUrl(v.surveyUrl))}" style="color:${C.blue};word-break:break-all">${escapeHtml(guideUrl(v.surveyUrl))}</a></p>
 
       ${H('검사 진행(선생님 페이지)')}
       <table style="border-collapse:collapse;font-size:14px;line-height:1.6">${progressSteps(v.writings.map(w => w.kind)).map(([b, t], i) => `
