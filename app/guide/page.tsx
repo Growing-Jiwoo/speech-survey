@@ -11,7 +11,7 @@ const VIDEOS = [
   { id: 'apply', title: '선별검사 신청 방법', src: '/videos/apply.mp4', poster: '/videos/apply.jpg',
     desc: '신청서 쓰기부터 명단 올리기, 승인 메일로 비밀번호 정하기, 선생님 페이지 들어가기까지예요.' },
   { id: 'teacher', title: '선생님 페이지 사용법', src: '/videos/teacher.mp4', poster: '/videos/teacher.jpg',
-    desc: '기록지 인쇄부터 검사 실시, 스캔본 올리기, 결과지 받기, 받아쓰기 문항 보기까지예요.' },
+    desc: '기록지 인쇄부터 검사 실시, 스캔본 올리기, 결과지 받기, 받아쓰기 문항 보기, 학생 PC에서 바로 시작하기까지예요.' },
 ] as const
 
 export default function GuidePage() {

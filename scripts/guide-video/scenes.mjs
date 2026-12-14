@@ -270,6 +270,23 @@ export const SCENES = {
       await p.mark(`[document.querySelector('label[for=pick]'), document.querySelector('#pick')]`, '검사할 학생을 골라 시작해요.', 3200)
       await p.mark(`[...document.querySelectorAll('a')].find(a => a.textContent.trim() === '선생님 페이지로 가기')`,
         '선생님 페이지로 돌아갈 때는\n[선생님 페이지로 가기]를 눌러요.', 4200)
+      // 학생 PC에서 바로 시작하기 — 선생님 페이지를 거치지 않는 길(담당자가 헷갈리실까 봐, 사용자 요청 2026-12-14).
+      // 기억된 학급 코드를 지워 처음 쓰는 학생 PC처럼 보이게 한다(녹화 브라우저의 localStorage만). 코드는 세션을 만들 때 저장된다(app/page.tsx saveClassCode)
+      const code = sql(`select code from class_codes where teacher_email = '${T.email}' and status = 'active' limit 1`).trim()
+      await p.hush()
+      // 제목 카드는 다른 페이지(data:)를 띄우므로 지우기는 카드 **앞**, 앱 주소에 있을 때 한다
+      await p.ev('localStorage.clear()')
+      await p.card('학생 PC에서 바로 시작하기', '선생님 페이지를 거치지 않아도 돼요')
+      await p.goto(`${BASE}/`)
+      await p.mark(`document.querySelector('#code')`, '학생 PC에서는 lidislab.com을 열어요.\n이 화면이 바로 학생 검사 화면이에요.', 3800)
+      await p.type(`document.querySelector('#code')`, code, { delay: 120 })
+      await p.mark(button('확인'), '학급 코드를 넣고 [확인]을 눌러요.', 3000)
+      await p.click(button('확인'))
+      await p.waitFor(`document.querySelector('#pick')?.offsetParent`, 15000)
+      await p.mark(`[document.querySelector('label[for=pick]'), document.querySelector('#pick')]`, '우리 반 명단이 나와요.\n검사할 학생을 골라 시작해요.', 3800)
+      await p.say('첫 학생 검사를 시작하면\n그 PC가 학급 코드를 기억해요.', 3600)
+      await p.say('다음 학생부터는 코드를 넣지 않아도\n명단이 바로 나와요.', 3600)
+      await p.say('lidislab.com을 즐겨찾기에\n넣어 두면 더 편해요.', 3200)
       await p.hush()
       await p.card('궁금한 점은 담당자에게 물어봐 주세요', '이 영상은 lidislab.com/guide에서 다시 볼 수 있어요')
     },
