@@ -133,6 +133,9 @@ export default function ApplyPage() {
         아래 정보를 채워 주시면 담당자가 확인한 뒤<br />
         학급 코드와 실시 방법을 메일로 보내드려요.
       </p>
+      {/* 신청 방법 영상 — 담당자 제안(2026-12-13 사용자 전달), 사용자 확정(같은 날). 새 탭: 쓰던 신청서를 잃지 않게 */}
+      <a href="/guide#apply" target="_blank" rel="noopener noreferrer"
+        className="mt-2 self-center text-[13px] font-bold text-blue underline underline-offset-2">신청 방법 영상 보기</a>
 
       {/* 자동완성은 끈다 — app/page.tsx와 같은 이유(개인 기기에서 남의 칸에 제안되는 것 방지).
           접수는 [신청하기]로만 한다 — 그 버튼이 submit이면 아무 칸에서나 Enter 한 번에 신청이 접수됐다(2026-10-12

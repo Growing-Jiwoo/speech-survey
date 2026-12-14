@@ -16,7 +16,7 @@
 //
 // 코드를 확인하면 블록으로 나뉜다 — 학급 코드 · 현재 검사 상황 · 검사할 학생(담당자 요청 2026-10-22).
 // 선생님용 블록(쓰기 기록지 인쇄 · 쓰기 스캔본 올리기 · 결과지 받기)과 「스캔 대기 N명」 안내는 선생님 페이지(/teacher)로 옮겼다
-// (체크리스트 3.16 — 담당자 제안 2026-11-27 「선생님 페이지에서 모든 걸 다 할 수 있게」). 이 화면에는 그리로 가는 안내 한 줄만 둔다.
+// (체크리스트 3.16 — 담당자 제안 2026-11-27 「선생님 페이지에서 모든 걸 다 할 수 있게」). 이 화면에는 그리로 가는 「선생님 페이지」 블록 하나만 둔다(한 줄 링크였다가 2026-12-13 블록으로 — 담당자 제안, 사용자 확정).
 //
 // 개인정보 수집·이용 안내와 법정대리인 동의 확인은 **신청할 때 한 번만** 받는다(담당자 요청 2026-10-22 「교사가 신청할 때 한 번만
 // 받고, 검사 실시할 때는 빼는게 어떨까?」) — 아동마다 받던 체크를 없앴다. 동의 확인 기록은 서버가 정한다(app/api/sessions —
@@ -623,12 +623,20 @@ export default function StartPage() {
         )}
       </form>
 
-      {/* 선생님용 일(기록지 인쇄·스캔본 올리기·결과지 받기·명단 관리)은 선생님 페이지에서 한다(체크리스트 3.16). 아동 앞 공용 기기라
-          여기서는 그리로 가는 길만 둔다 — 들어가려면 선생님 이메일과 비밀번호가 필요하다 */}
-      <p className="mt-6 text-center text-[13px] text-ink-soft">
-        기록지 인쇄, 스캔본 올리기, 결과지 받기는{' '}
-        <a href="/teacher/login" className="font-bold text-blue underline underline-offset-2">선생님 페이지</a>에서 해요.
-      </p>
+      {/* 선생님용 일(기록지 인쇄·스캔본 올리기·결과지 받기·명단 관리·받아쓰기 문항)은 선생님 페이지에서 한다(체크리스트 3.16). 아동 앞
+          공용 기기라 여기서는 그리로 가는 길만 둔다 — 들어가려면 선생님 이메일과 비밀번호가 필요하다.
+          한 줄 링크였던 것을 블록으로 바꿨다 — 담당자 제안(2026-12-13 사용자 전달), 사용자 확정(같은 날). 단추는 회색(btn-ghost)이다:
+          이 화면의 주 동작은 [확인](학생 검사)이라 선생님 쪽 길이 그것과 겨루지 않게 한다. 학급 코드 입력은 그대로 둔다 — 학급 태블릿처럼
+          선생님이 로그인하지 않는 기기는 코드로 들어온다(docs/superpowers/specs/2026-12-13-coordinator-1213-followups-design.md 2절) */}
+      <section aria-labelledby="teacher-block-title" className="card mt-6 w-full p-5">
+        <h2 id="teacher-block-title" className={blockTitleCls}>선생님 페이지</h2>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-ink-soft">
+          기록지 인쇄, 스캔본 올리기, 결과지 받기, 받아쓰기 문항 보기는 선생님 페이지에서 해요.
+        </p>
+        <a href="/teacher/login" className="btn-ghost mt-3 h-12 w-full">선생님 페이지로 가기</a>
+        <a href="/guide#teacher" target="_blank" rel="noopener noreferrer"
+          className="mt-2.5 block text-center text-[13px] font-bold text-blue underline underline-offset-2">사용법 영상 보기</a>
+      </section>
       <p className="mt-auto pt-6 text-center text-[12px] text-ink-mute">녹음된 목소리는 검사 확인 용도로만 사용돼요.</p>
 
       {/* [새로 시작] 확인 — 진행 중 검사를 버리는 동작이라 한 번 묻는다(위 confirmRestart 주석). */}

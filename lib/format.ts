@@ -196,6 +196,12 @@ export function progressSteps(kinds: WritingNotice['kind'][]): [string, string][
 /** 4단계 아래 한 줄 — 학생용 기기가 여럿인 반. [검사 실시]는 누른 기기만 학생 화면으로 바꾼다 */
 export const directStartLine = (surveyUrl: string) => `다른 기기에서는 ${surveyUrl} 에 접속해 학급 코드를 입력하면 검사를 시작할 수 있습니다.`
 
+/** 사용법 영상 줄 — 승인 안내 3채널(메일 HTML·평문·관리자 복사)이 함께 쓴다. 담당자 제안(2026-12-13 사용자 전달) 안내 영상을 승인
+ *  안내에도 건다(사용자 확정 2026-12-13 — 담당자 회신 아님). 받는 분은 신청을 마쳤으니 선생님 페이지 사용법 절(#teacher)로 보낸다 */
+export const GUIDE_LEAD = '선생님 페이지 사용법 영상:'
+export const guideUrl = (surveyUrl: string) => `${surveyUrl}/guide#teacher`
+// 표제꼴(「선생님 페이지: 주소」 줄과 같은 꼴) — 문장 끝(-습니다) 뒤 쌍점은 문장 부호 규정에 맞지 않아 바꿨다(2026-12-14)
+
 /** 「그 밖에」 — 명단 빼기·추가(빼기·기록 유지는 사용자 확정 2026-11-05, 추가는 담당자 요청 2026-11-29)와 보관 부탁 */
 export const OTHER_LINES = [
   '전학 간 학생은 「명단에서 빼기」로, 새로 온 학생은 [학생 추가]로 명단을 고칠 수 있습니다. 뺀 학생의 검사 기록은 남습니다.',
@@ -213,13 +219,17 @@ export interface WritingNotice { semester: 1 | 2; kind: 'word' | 'sentence'; ite
 /** 받아쓰기 문항 목록 앞의 한 줄 — 두 채널이 같은 말을 쓴다. 학기를 적는 이유: 문항은 학기마다 다르다(승인한 날의 학기 양식).
  *  조사는 받침에 맞춘다 — 「낱말로」·「문장으로」(「문장로」로 나가던 것, 2026-10-22 출시 전 점검) */
 export function writingNoticeLead(w: Pick<WritingNotice, 'semester' | 'kind'>, { withGrade = false } = {}): string {
-  // 반이 여럿(기초학습 담당)이고 쓰기 과제가 둘이면 어느 반의 문항인지 앞에 적는다 — 낱말 쓰기는 1학년, 문장 쓰기는 2학년 이상(3학년 이상은 2학년 양식)
-  const who = withGrade ? (w.kind === 'word' ? '1학년 반의 ' : '2학년 이상 반의 ') : ''
+  // 반이 여럿(기초학습 담당)이고 쓰기 과제가 둘이면 어느 반의 문항인지 앞에 적는다 — 낱말 쓰기는 1학년, 문장 쓰기는 2학년.
+  // 3학년 이상 반도 2학년 양식이지만 「2학년 이상」이 아니라 「2학년」으로 적는다 — 선생님 페이지 표기(dictationGradeLabel)와 같은 이유
+  // (담당자 요청 2026-12-13 사용자 전달: 3학년 이상 신청은 되도록 받지 않는다). 메일에도 적용한 것은 사용자 확정(같은 날) — 담당자 회신 아님
+  const who = withGrade ? (w.kind === 'word' ? '1학년 반의 ' : '2학년 반의 ') : ''
   return `${who}받아쓰기는 아래 ${w.kind === 'word' ? '낱말로' : '문장으로'} 진행해 주시기 바랍니다(${w.semester}학기 검사지 · 기록지 칸 번호 순서).`
 }
 
-/** 선생님 페이지 「받아쓰기 문항」의 학년 표기 — 문항 양식은 1학년용과 2학년용뿐이고 2학년용은 3학년 이상 반도 쓴다(lib/dictation) */
-export const dictationGradeLabel = (g: 1 | 2) => (g === 1 ? '1학년' : '2학년 이상')
+/** 선생님 페이지 「받아쓰기 문항」의 학년 표기 — 문항 양식은 1학년용과 2학년용뿐이고 2학년용은 3학년 이상 반도 쓴다(lib/dictation).
+ *  그래도 「2학년 이상」이 아니라 「2학년」으로 적는다 — 담당자 요청(2026-12-13 사용자 전달): 3학년 이상 신청은 되도록 받지 않고,
+ *  하겠다고 하면 안내만 한다(종전 「2학년 이상」, 2026-12-11). 단추·목록 머리·PDF 제목·파일 이름이 이 값을 쓴다 */
+export const dictationGradeLabel = (g: 1 | 2) => `${g}학년`
 
 /** 받아쓰기 문항 한 벌의 이름 — 화면 단추·PDF 제목·파일 이름이 같은 말을 쓴다 */
 export const dictationSetLabel = (s: { grade: 1 | 2; semester: 1 | 2 }) => `${dictationGradeLabel(s.grade)} ${s.semester}학기`
@@ -265,6 +275,7 @@ export function approvalNoticeText(v: ApprovalNotice): string {
       : ['학급 코드', ...v.classes.map(c => `- ${gradeClassLabel(c.grade, c.classNo)}: ${c.code}`)]),
     `선생님 페이지: ${v.surveyUrl}/teacher`,
     loginLine(),
+    `${GUIDE_LEAD} ${guideUrl(v.surveyUrl)}`,
     '',
     '검사 진행(선생님 페이지)',
     ...progressSteps(v.writings.map(w => w.kind)).map(([b, t], i) => `${i + 1}. ${b} ${t}`),
@@ -274,7 +285,7 @@ export function approvalNoticeText(v: ApprovalNotice): string {
     ...OTHER_LINES.map(l => `- ${l}`),
     '',
     WRITING_PREVIEW_TITLE,
-    // 쓰기 과제가 둘이면(1학년 반과 2학년 이상 반) 문항을 과제마다
+    // 쓰기 과제가 둘이면(1학년 반과 2학년 반) 문항을 과제마다
     ...v.writings.flatMap((w, k) => [...(k ? [''] : []), writingNoticeLead(w, { withGrade: many }), ...w.items.map((t, i) => `${i + 1}. ${t}`)]),
   ].join('\n')
 }

@@ -222,6 +222,13 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
       expect(out).toContain('접속해 학급 코드를 입력하면 검사를 시작할 수 있습니다')
     }
   })
+  it('두 채널 모두 선생님 페이지 사용법 영상 주소를 싣는다 — 담당자 제안(2026-12-13 사용자 전달)', () => {
+    const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
+    for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
+      expect(out).toContain('선생님 페이지 사용법 영상:')
+      expect(out).toContain('https://x.test/guide#teacher')
+    }
+  })
 
   // 담당자 요청(2026-10-20 — 스캔본으로 하면 문항을 미리 알아야 한다, 코드 전달 때 문항을 알려 달라)대로 진행 순서 뒤에 문항을 싣는다
   it('두 채널 모두 받아쓰기 문항을 4단계 뒤(맨 아래)에 칸 번호 순서로 담는다 — 1학년은 낱말·2학년은 문장', () => {
@@ -290,7 +297,7 @@ describe('승인 메일의 [비밀번호 정하기]와 여러 반', () => {
       writings: [W(1), W(2)] })
     expect(m.subject).toContain('예시초 2개 반')
     expect(m.html).toContain('AAA222'); expect(m.html).toContain('BBB333')
-    expect(m.html).toContain('1학년 반의 받아쓰기'); expect(m.html).toContain('2학년 이상 반의 받아쓰기')
+    expect(m.html).toContain('1학년 반의 받아쓰기'); expect(m.html).toContain('2학년 반의 받아쓰기')
   })
 })
 

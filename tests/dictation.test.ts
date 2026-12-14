@@ -15,7 +15,7 @@ import { FORMS, writingPrompts } from '@/lib/forms'
 import { G1 } from '@/lib/forms/g1'
 import { G1S2 } from '@/lib/forms/g1s2'
 import { G2S2 } from '@/lib/forms/g2s2'
-import { termOf } from '@/lib/format'
+import { dictationSetLabel, termOf } from '@/lib/format'
 import { wrapText } from '@/lib/pdf/dictation'
 import { GET as LIST } from '@/app/api/teacher/dictation/route'
 import { GET as PDF } from '@/app/api/teacher/dictation.pdf/route'
@@ -111,5 +111,13 @@ describe('PDF 줄 나누기', () => {
   })
   it('폭보다 긴 낱말은 글자에서 나눈다', () => {
     expect(wrapText('가나다라마바', font, 1, 4)).toEqual(['가나다라', '마바'])
+  })
+})
+
+describe('받아쓰기 문항 이름 — 담당자 요청(2026-12-13 사용자 전달): 「2학년 이상」이 아니라 「2학년」', () => {
+  it('학년·학기를 「N학년 N학기」로 적는다 — 2학년용 양식(3학년 이상 반도 쓴다)도 「2학년」', () => {
+    expect(dictationSetLabel({ grade: 1, semester: 2 })).toBe('1학년 2학기')
+    expect(dictationSetLabel({ grade: 2, semester: 2 })).toBe('2학년 2학기')
+    expect(dictationSetLabel({ grade: 2, semester: 1 })).not.toContain('이상')
   })
 })
