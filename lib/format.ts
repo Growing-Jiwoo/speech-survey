@@ -198,8 +198,9 @@ export const directStartLine = (surveyUrl: string) => `다른 기기에서는 ${
 
 /** 사용법 영상 줄 — 승인 안내 3채널(메일 HTML·평문·관리자 복사)이 함께 쓴다. 담당자 제안(2026-12-13 사용자 전달) 안내 영상을 승인
  *  안내에도 건다(사용자 확정 2026-12-13 — 담당자 회신 아님). 받는 분은 신청을 마쳤으니 선생님 페이지 사용법 절(#teacher)로 보낸다 */
-export const GUIDE_LEAD = '선생님 페이지 사용법은 영상으로도 보실 수 있습니다:'
+export const GUIDE_LEAD = '선생님 페이지 사용법 영상:'
 export const guideUrl = (surveyUrl: string) => `${surveyUrl}/guide#teacher`
+// 표제꼴(「선생님 페이지: 주소」 줄과 같은 꼴) — 문장 끝(-습니다) 뒤 쌍점은 문장 부호 규정에 맞지 않아 바꿨다(2026-12-14)
 
 /** 「그 밖에」 — 명단 빼기·추가(빼기·기록 유지는 사용자 확정 2026-11-05, 추가는 담당자 요청 2026-11-29)와 보관 부탁 */
 export const OTHER_LINES = [

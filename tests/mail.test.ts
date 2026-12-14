@@ -225,7 +225,7 @@ describe('승인 안내 두 채널(approvedMail ↔ approvalNoticeText)', () => 
   it('두 채널 모두 선생님 페이지 사용법 영상 주소를 싣는다 — 담당자 제안(2026-12-13 사용자 전달)', () => {
     const v = { teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) }
     for (const out of [approvedMail(A(v)).html, approvalNoticeText(A(v))]) {
-      expect(out).toContain('선생님 페이지 사용법은 영상으로도 보실 수 있습니다:')
+      expect(out).toContain('선생님 페이지 사용법 영상:')
       expect(out).toContain('https://x.test/guide#teacher')
     }
   })

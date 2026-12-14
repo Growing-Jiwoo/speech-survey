@@ -133,8 +133,9 @@ export function TeacherHome() {
         <Blip variant="logo" className="h-8 w-8" />
         <span className="text-sm font-bold text-ink-soft">KODYS 선생님</span>
         <nav aria-label="계정" className="ml-auto flex items-center gap-1.5">
-          {/* 사용법 영상 — 담당자 제안(2026-12-13 사용자 전달), 사용자 확정(같은 날). 새 탭: 이 화면(로그인 3시간)을 떠나지 않게 */}
-          <a href="/guide#teacher" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2.5 py-2 text-[13px] font-bold text-ink-soft transition hover:bg-white">사용법 영상</a>
+          {/* 사용법 영상 — 담당자 제안(2026-12-13 사용자 전달), 사용자 확정(같은 날). 새 탭: 이 화면(로그인 3시간)을 떠나지 않게.
+              옆 링크와 달리 파란 글자 — 처음 온 선생님이 찾아야 하는 길이라 회색 사이에서 눈에 띄게(2026-12-14) */}
+          <a href="/guide#teacher" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2.5 py-2 text-[13px] font-bold text-blue transition hover:bg-white">사용법 영상</a>
           <Link href="/teacher/password" className="rounded-lg px-2.5 py-2 text-[13px] font-bold text-ink-soft transition hover:bg-white">비밀번호 바꾸기</Link>
           <button type="button" onClick={() => void leave(toLogin)} className="btn-ghost h-9 px-3.5 text-[13px]">나가기</button>
         </nav>

@@ -631,7 +631,7 @@ export default function StartPage() {
       <section aria-labelledby="teacher-block-title" className="card mt-6 w-full p-5">
         <h2 id="teacher-block-title" className={blockTitleCls}>선생님 페이지</h2>
         <p className="mt-1.5 text-[14px] leading-relaxed text-ink-soft">
-          기록지 인쇄, 스캔본 올리기, 결과지 받기, 받아쓰기 문항은 선생님 페이지에서 해요.
+          기록지 인쇄, 스캔본 올리기, 결과지 받기, 받아쓰기 문항 보기는 선생님 페이지에서 해요.
         </p>
         <a href="/teacher/login" className="btn-ghost mt-3 h-12 w-full">선생님 페이지로 가기</a>
         <a href="/guide#teacher" target="_blank" rel="noopener noreferrer"

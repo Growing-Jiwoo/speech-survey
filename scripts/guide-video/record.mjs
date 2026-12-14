@@ -13,6 +13,9 @@ const CHROME = process.env.CHROME
 // 960×540 CSS 화소를 2배로 그려 1920×1080 — 1280 폭이면 신청서·선생님 페이지 글자가 영상에서 너무 작았다(2026-12-13 확인)
 const W = 960, H = 540, DSF = 2
 const sleep = ms => new Promise(r => setTimeout(r, ms))
+// 자막 한 장이 떠 있는 최소 시간 — 1초에 7.5자 안쪽(글자당 0.13초 + 화면에서 자막으로 눈 옮길 0.7초, 짧아도 2.6초).
+// 화면 동작을 보면서 읽으므로 넉넉히 둔다. 2026-12-14 점검에서 자막 40개 중 20개가 1초에 8.5자를 넘었다(가장 빠른 것 12자)
+const readMs = text => Math.max(2600, 700 + text.replace(/\n/g, '').length * 130)
 const REPLACE = [['http://localhost:3100', 'https://lidislab.com'], ['localhost:3100', 'lidislab.com']]
 
 /** 모든 문서에 먼저 실리는 스크립트 — 자막 막대(__cap), 누른 자리 고리(__ring), 녹화 표시용 글자 바꾸기 */
@@ -21,8 +24,9 @@ function overlaySource(pairs) {
     const PAIRS = ${JSON.stringify(pairs)}
     const fix = n => { let v = n.nodeValue; if (!v) return; for (const [a, b] of PAIRS) if (v.includes(a)) v = v.split(a).join(b); if (v !== n.nodeValue) n.nodeValue = v }
     const walk = root => { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) fix(n) }
-    const css = '#__cap{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:880px;width:max-content;padding:9px 22px;border-radius:14px;'
-      + 'background:rgba(17,24,39,.95);color:#fff;font:700 21px/1.5 "Apple SD Gothic Neo",sans-serif;text-align:center;'
+    // 자막 글자 24px(영상에서 48px, 화면 높이의 4.4%) — 노트북에서 /guide의 작은 플레이어로 봐도 읽히게(21px였다가 2026-12-14 키움)
+    const css = '#__cap{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);max-width:880px;width:max-content;padding:10px 24px;border-radius:14px;'
+      + 'background:rgba(17,24,39,.95);color:#fff;font:700 24px/1.5 "Apple SD Gothic Neo",sans-serif;text-align:center;'
       + 'z-index:2147483647;pointer-events:none;white-space:pre-line}#__cap:empty{display:none}#__cap.__top{bottom:auto;top:16px}'
       + '.__ring{position:fixed;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:4px solid #ff4d4f;'
       + 'z-index:2147483647;pointer-events:none;animation:__ring .75s ease-out forwards}'
@@ -170,7 +174,8 @@ function hands(cdp) {
     await cdp.send('DOM.setFileInputFiles', { nodeId, files })
     await sleep(1200)
   }
-  async function say(text, ms) { await ev(`window.__cap(${JSON.stringify(text)})`); await sleep(ms ?? Math.max(2600, 1200 + text.length * 100)) }
+  /** 자막을 띄우고 읽을 시간만큼 기다린다. 글자 수로 정한 최소 시간(readMs)보다 짧게는 두지 않는다 — 장면이 준 ms가 더 길 때만 그것을 쓴다 */
+  async function say(text, ms) { await ev(`window.__cap(${JSON.stringify(text)})`); await sleep(Math.max(ms ?? 0, readMs(text))) }
   const hush = () => ev('window.__cap("")')
   async function scroll(dy) { await ev(`window.scrollBy({ top: ${dy}, behavior: 'smooth' })`); await sleep(800) }
   async function card(title, sub = '소리 없이 자막으로 안내해요', ms = 2800) {
