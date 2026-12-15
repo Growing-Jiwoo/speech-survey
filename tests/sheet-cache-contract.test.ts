@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+// 학급 완료 알림(lib/class-notice)은 응답 뒤(after)에 돈다 — 이 테스트의 관심 밖이라 막아 둔다(tests/class-notice.test.ts가 본다)
+vi.mock('@/lib/class-notice', () => ({ notifyIfClassDone: vi.fn() }))
+vi.mock('next/server', async orig => ({ ...(await orig<typeof import('next/server')>()), after: () => {} }))
 
 // 계약 테스트 — 관리자 결과지의 캐시 보정(lib/sheet-cache patchDetail)이 **서버가 실제로 저장한 모양**과 같은지.
 // sheet-cache.test.ts는 서버 규칙을 손으로 옮긴 기대값만 본다 — 서버 저장 규칙(saveScores·saveWriting·라우트의

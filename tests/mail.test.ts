@@ -1,7 +1,7 @@
 // 메일 발송 — Resend HTTP API를 fetch로 부르므로 fetch를 스텁해 경계에서 검증한다.
 // 특히 MAIL_TO_OVERRIDE는 "실수로 진짜 교사에게 나가는 것"을 막는 안전장치라 회귀 핀을 둔다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { approvedMail, applyNoticeMail, teacherLinkMail, escapeHtml, sendMail } from '@/lib/mail'
+import { approvedMail, applyNoticeMail, classTestedMail, scoredNoticeMail, teacherLinkMail, escapeHtml, sendMail } from '@/lib/mail'
 import { approvalNoticeText, type ApprovalNotice, type WritingNotice } from '@/lib/format'
 import { formFor, writingPrompts } from '@/lib/forms'
 
@@ -331,8 +331,10 @@ describe('메일 속 링크는 새 탭으로 연다', () => {
     applyNoticeMail({ schoolName: '예시초', grade: 1, classNo: 2, teacherName: '김담임', childCount: 1, adminUrl: 'https://x.test/admin/codes' }),
     approvedMail(A({ teacherName: '김담임', schoolName: '예시초', grade: 1, classNo: 3, code: 'K7M2P9', surveyUrl: 'https://x.test', writing: W(1) })),
     teacherLinkMail({ url: 'https://x.test/teacher/password?t=abc', purpose: 'reset' }),
+    classTestedMail({ schoolName: '예시초', grade: 1, classNo: 2, teacherName: '김담임', childCount: 3, adminUrl: 'https://x.test/admin' }),
+    scoredNoticeMail({ schoolName: '예시초', grade: 1, classNo: 2, teacherUrl: 'https://x.test/teacher' }),
   ]
-  it('[REGRESSION] 세 메일의 모든 <a>에 target="_blank" rel="noopener noreferrer"', () => {
+  it('[REGRESSION] 모든 메일의 모든 <a>에 target="_blank" rel="noopener noreferrer"', () => {
     for (const m of all) {
       const anchors = m.html.match(/<a\s[^>]*>/g) ?? []
       expect(anchors.length).toBeGreaterThan(0)
@@ -341,5 +343,22 @@ describe('메일 속 링크는 새 탭으로 연다', () => {
         expect(a).toContain('rel="noopener noreferrer"')
       }
     }
+  })
+})
+
+describe('완료 알림 메일(2026-12-15)', () => {
+  it('학급 검사 완료 — 학급, 선생님 역할, 인원, 관리자 링크를 싣고 이름을 이스케이프한다', () => {
+    const m = classTestedMail({ schoolName: '예<시>초', grade: 1, classNo: 2, teacherName: '김담임', role: 'basic', childCount: 24, adminUrl: 'https://x.test/admin' })
+    expect(m.subject).toContain('24명')
+    expect(m.html).toContain('예&lt;시&gt;초')
+    expect(m.html).toContain('기초학습 담당')
+    expect(m.html).toContain('https://x.test/admin')
+    expect(m.html).toContain('관리자 알림 주소')
+  })
+  it('결과지 준비 — 「-다」체, 선생님 페이지 링크, 선생님 주소 꼬리말', () => {
+    const m = scoredNoticeMail({ schoolName: '예시초', grade: 2, classNo: 1, teacherUrl: 'https://x.test/teacher' })
+    expect(m.html).toContain('안녕하십니까')
+    expect(m.html).toContain('https://x.test/teacher')
+    expect(m.html).toContain('학급에 등록된 선생님 주소')
   })
 })

@@ -24,7 +24,7 @@
 // 저장에 성공하면 저장 뒤 행으로 만든 새 판을 돌려준다(`version`). 스캔본 409는 `conflict: 'scan'`으로 구별한다.
 // ⚠️ 대조와 저장은 한 트랜잭션이 아니다 — 두 탭이 같은 판으로 수십 ms 안에 동시에 저장하는 창은 남는다(supabase 클라이언트에
 // 트랜잭션이 없다). 막으려는 것은 몇 분·몇 시간 묵은 화면이 덮어쓰는 경우다.
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import {
   saveScores, saveWriting, scanUploadedAt, scoreRows, sessionState, type ReadingMark, type SentenceScore, type SentenceTime,
 } from '@/lib/db'
@@ -33,6 +33,7 @@ import { itemsFor } from '@/lib/items'
 import { isValidReadSec, itemMaxWords, parseWriteValue, readSecMax } from '@/lib/scoring'
 import { scoresVersion } from '@/lib/score-version'
 import { UUID_RE, jsonError } from '@/lib/request'
+import { notifyIfClassDone } from '@/lib/class-notice'
 
 export const runtime = 'nodejs'
 
@@ -149,5 +150,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   // 판이 null이면 화면은 갖고 있던 판을 그대로 쓰고, 다음 저장이 한 번 409를 거쳐 병합으로 맞춰진다.
   let version: string | null = null
   try { version = scoresVersion(await scoreRows(id)) } catch (e) { console.error('[admin/scores] 저장 뒤 판 계산 실패', e) }
+  // 이 저장으로 학급 명단 전원의 채점이 끝났으면 그 학급 선생님에게 메일 한 통(lib/class-notice, 학기마다 한 번). 응답 뒤에 —
+  // 자동 저장(1.5초)마다 불리므로 채점 화면이 기다리지 않게
+  const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
+  after(() => notifyIfClassDone(id, 'scored', origin))
   return NextResponse.json({ ok: true, version })
 }

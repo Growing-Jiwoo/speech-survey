@@ -853,6 +853,30 @@ export async function findClassCode(code: string): Promise<ClassCodeRow | null> 
 }
 
 /** id로 코드 행 조회 — 결과지 토큰이 담는 주체가 id다. 없으면 null(.maybeSingle 관례). */
+/** 세션의 학급과 시작 시각 — 학급 완료 알림(lib/class-notice)이 어느 학급, 어느 학기를 볼지 정한다. */
+export async function sessionClassOf(sessionId: string): Promise<{ class_code_id: string; started_at: string } | null> {
+  const { data, error } = await sb().from('sessions').select('class_code_id, started_at').eq('id', sessionId).maybeSingle()
+  fail(error)
+  return (data as { class_code_id: string; started_at: string } | null) ?? null
+}
+
+/** 학급 완료 알림을 이 학기에 보낼 권리를 잡는다(migration 014). 아직 이 학기에 보내지 않았으면 값을 적고 true —
+ *  조건부 update 한 번이라 동시에 들어온 두 요청 중 하나만 true다. */
+export async function claimClassNotice(classCodeId: string, kind: 'tested' | 'scored', term: string): Promise<boolean> {
+  const col = kind === 'tested' ? 'tested_notice_term' : 'scored_notice_term'
+  const { data, error } = await sb().from('class_codes').update({ [col]: term })
+    .eq('id', classCodeId).or(`${col}.is.null,${col}.neq.${term}`).select('id')
+  fail(error)
+  return (data ?? []).length > 0
+}
+
+/** 메일을 보내지 못했으면 잡은 것을 놓는다 — 다음 제출, 채점 저장 때 다시 시도한다. */
+export async function releaseClassNotice(classCodeId: string, kind: 'tested' | 'scored', term: string): Promise<void> {
+  const col = kind === 'tested' ? 'tested_notice_term' : 'scored_notice_term'
+  const { error } = await sb().from('class_codes').update({ [col]: null }).eq('id', classCodeId).eq(col, term)
+  fail(error)
+}
+
 export async function findClassCodeById(id: string): Promise<ClassCodeRow | null> {
   const { data, error } = await sb().from('class_codes')
     .select(CLASS_CODE_COLS).eq('id', id).maybeSingle()
