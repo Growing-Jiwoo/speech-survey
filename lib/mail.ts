@@ -4,6 +4,7 @@
 // 이 앱이 보내는 메일은 세 종류다:
 //  ① 새 신청 알림 → 관리자        ② 승인·학급 코드 안내 → 교사
 //  ③ 선생님 페이지 비밀번호 정하기 링크 → 교사(학급에 등록된 주소로만)
+//  ④ 학급 명단 전원 제출 → 관리자      ⑤ 학급 명단 전원 채점 완료 → 교사(둘 다 자동, 학기마다 한 번 — lib/class-notice)
 // (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
@@ -252,5 +253,40 @@ export function teacherLinkMail(v: { url: string; purpose: 'setup' | 'reset' }):
         이 링크는 <b>${setup ? '7일' : '30분'}</b> 동안, 한 번만 쓸 수 있어요. 지나면 선생님 페이지 로그인 화면에서
         「처음 오셨거나 비밀번호를 잊으셨나요?」를 눌러 다시 받아 주세요.<br>
         직접 요청하지 않으셨다면 이 메일은 지워 주세요.</p>`, FOOTER.account),
+  }
+}
+
+/** ④ 학급 명단 전원이 검사를 제출했을 때 관리자에게(lib/class-notice, 학기마다 한 번). 담당자 질문 2026-12-15 「검사 완료가 됐을 때
+ *  관리자가 바로 알 수 있는 방법」 — 기준은 학급(담당자 회신 같은 날 「기초학력 담당 교사는 여러 반이니 학급이 완료되는 기준」).
+ *  자동 발송은 사용자 확정(2026-12-15). 쓰기 스캔본은 선생님이 따로 올리므로 그 말을 함께 적는다. */
+export function classTestedMail(v: {
+  schoolName: string; grade: number; classNo: number; teacherName: string; role?: 'homeroom' | 'basic'; childCount: number; adminUrl: string
+}): Mail {
+  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
+  return {
+    to: '', // 호출부가 관리자 주소를 채운다
+    subject: `[읽기 선별검사] 검사 완료 — ${where} ${v.teacherName} 선생님 (${v.childCount}명)`,
+    html: WRAP(`
+      <h2 style="font-size:19px;margin:0 0 4px;font-weight:800">학급 검사가 모두 끝났습니다</h2>
+      <p style="margin:0 0 18px;font-size:14px;color:${C.mute}">
+        <b>${escapeHtml(where)}</b>(${roleLabel(v.role)} ${escapeHtml(v.teacherName)} 선생님) 명단 ${v.childCount}명이 모두 검사를 제출했습니다.
+        읽기 채점을 시작할 수 있습니다. 쓰기는 선생님이 스캔본을 올리면 「스캔본 채점」 탭에 나타납니다.</p>
+      <p style="margin:0">${BUTTON(v.adminUrl, '관리자 페이지로 가기')}</p>`, FOOTER.admin),
+  }
+}
+
+/** ⑤ 학급 명단 전원의 채점(읽기, 쓰기 세 과제)이 끝났을 때 그 학급 선생님에게(lib/class-notice, 학기마다 한 번). 담당자 질문
+ *  2026-12-15 「채점이 완료됐을 때 선생님이 알 수 있는 방법」 — 자동 발송, 받는 사람은 사용자 확정(2026-12-15).
+ *  말투는 승인 메일과 같은 「-다」체. */
+export function scoredNoticeMail(v: { schoolName: string; grade: number; classNo: number; teacherUrl: string }): Mail {
+  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
+  return {
+    to: '',
+    subject: `[읽기 선별검사] ${where} 결과지가 준비됐습니다`,
+    html: WRAP(`
+      <p style="margin:0 0 6px">선생님, 안녕하십니까.</p>
+      <p style="margin:0 0 20px"><b>${escapeHtml(where)}</b> 검사의 채점이 끝나 결과지가 준비됐습니다.
+        선생님 페이지에 로그인해 결과지를 받아 주시기 바랍니다.</p>
+      <p style="margin:0">${BUTTON(v.teacherUrl, '선생님 페이지로 가기')}</p>`, FOOTER.account),
   }
 }

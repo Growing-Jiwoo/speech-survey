@@ -4,7 +4,7 @@
 // 유효한 문항 코드와 배점은 **세션의 학년(검사지)** 이 정한다 — G1은 낱말 쓰기(ww.., 0~1),
 // G2는 문장 쓰기(sw.., 0~어절 수). 클라이언트가 보낸 코드를 그대로 믿으면 다른 학년의 문항이
 // 섞여 저장된다.
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import {
   sessionState, submitSession,
   type SentenceScore, type WritingAnswer, type WritingMode,
@@ -15,6 +15,7 @@ import { formOfSession, type SurveyForm } from '@/lib/forms'
 import { AREA_CODES, isRecordingPage, itemsFor } from '@/lib/items'
 import { parseWriteValue } from '@/lib/scoring'
 import { jsonError } from '@/lib/request'
+import { notifyIfClassDone } from '@/lib/class-notice'
 
 export const runtime = 'nodejs'
 
@@ -94,5 +95,8 @@ export async function POST(req: Request) {
     console.error('[submit] 제출 실패', e)
     return jsonError('제출하지 못했어요.', 502)
   }
+  // 학급 명단 전원이 제출했으면 관리자에게 메일 한 통(lib/class-notice, 학기마다 한 번). 응답 뒤에 — 아이가 기다리지 않게
+  const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
+  after(() => notifyIfClassDone(b.sessionId, 'tested', origin))
   return NextResponse.json({ ok: true })
 }
