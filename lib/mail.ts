@@ -8,7 +8,7 @@
 // (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
-import { GUIDE_LEAD, OTHER_LINES, WRITING_PREVIEW_TITLE, classesPhrase, directStartLine, gradeClassLabel, guideUrl, loginLine, progressSteps, roleLabel, writingNoticeLead, type ApprovalNotice } from './format'
+import { GUIDE_LEAD, OTHER_LINES, WRITING_PREVIEW_TITLE, classLabel, classesPhrase, directStartLine, gradeClassLabel, guideUrl, loginLine, progressSteps, roleLabel, writingNoticeLead, type ApprovalNotice } from './format'
 
 const ENDPOINT = 'https://api.resend.com/emails'
 
@@ -107,7 +107,9 @@ const FOOTER = {
 
 /** 메일 골격 — 이름표(누가 보낸 메일인지)를 위에 두고 본문을 감싼다. 교사가 받은 편지함에서
  *  다시 찾을 물건이라 제목만으로 판별되지 않을 때 이 띠가 단서가 된다. */
-const WRAP = (body: string, footer: string) => `<div style="font:15px/1.7 ${FONT};color:${C.ink};max-width:560px">
+// word-break:keep-all — 없으면 한국어 문장이 낱말 중간에서 줄을 바꾼다(「할 수 / 있습니다」, 2026-12-15 시험 발송에서 발견).
+// 주소처럼 끊을 곳이 없는 긴 글자는 그 요소에 break-all을 따로 준다.
+const WRAP = (body: string, footer: string) => `<div style="font:15px/1.7 ${FONT};color:${C.ink};max-width:560px;word-break:keep-all">
   <p style="margin:0 0 20px;padding:0 0 14px;border-bottom:2px solid ${C.blue};
     font-size:13px;font-weight:800;letter-spacing:.02em;color:${C.blue}">읽기 선별검사</p>
   ${body}
@@ -262,16 +264,25 @@ export function teacherLinkMail(v: { url: string; purpose: 'setup' | 'reset' }):
 export function classTestedMail(v: {
   schoolName: string; grade: number; classNo: number; teacherName: string; role?: 'homeroom' | 'basic'; childCount: number; adminUrl: string
 }): Mail {
-  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
+  // 메일 안에서는 「1-2」보다 「1학년 2반」이 바로 읽힌다(목록 좁은 칸용 gradeClassLabel을 쓰지 않는다)
+  const where = `${v.schoolName} ${classLabel(v.grade, v.classNo)}`
   return {
     to: '', // 호출부가 관리자 주소를 채운다
     subject: `[읽기 선별검사] 검사 완료 — ${where} ${v.teacherName} 선생님 (${v.childCount}명)`,
     html: WRAP(`
-      <h2 style="font-size:19px;margin:0 0 4px;font-weight:800">학급 검사가 모두 끝났습니다</h2>
-      <p style="margin:0 0 18px;font-size:14px;color:${C.mute}">
-        <b>${escapeHtml(where)}</b>(${roleLabel(v.role)} ${escapeHtml(v.teacherName)} 선생님) 명단 ${v.childCount}명이 모두 검사를 제출했습니다.
-        읽기 채점을 시작할 수 있습니다. 쓰기는 선생님이 스캔본을 올리면 「스캔본 채점」 탭에 나타납니다.</p>
-      <p style="margin:0">${BUTTON(v.adminUrl, '관리자 페이지로 가기')}</p>`, FOOTER.admin),
+      <h2 style="font-size:19px;margin:0 0 18px;font-weight:800">학급 검사가 모두 끝났습니다</h2>
+      <table style="font-size:14px;border-collapse:collapse;background:${C.well};border:1px solid ${C.line};border-radius:10px">
+        <tr><td style="padding:8px 16px 4px 14px;color:${C.mute};white-space:nowrap">학급</td>
+            <td style="padding:8px 14px 4px 0"><b>${escapeHtml(where)}</b></td></tr>
+        <tr><td style="padding:4px 16px 4px 14px;color:${C.mute};white-space:nowrap">${roleLabel(v.role)}</td>
+            <td style="padding:4px 14px 4px 0">${escapeHtml(v.teacherName)} 선생님</td></tr>
+        <tr><td style="padding:4px 16px 10px 14px;color:${C.mute};white-space:nowrap">제출</td>
+            <td style="padding:4px 14px 10px 0">명단 ${v.childCount}명 모두</td></tr>
+      </table>
+      <p style="margin:18px 0 0;font-size:14px;color:${C.soft}">
+        지금부터 읽기 채점을 하실 수 있습니다.<br>
+        쓰기는 선생님이 스캔본을 올리면 「스캔본 채점」 탭에 나타납니다.</p>
+      <p style="margin:20px 0 0">${BUTTON(v.adminUrl, '관리자 페이지로 가기')}</p>`, FOOTER.admin),
   }
 }
 
@@ -279,14 +290,14 @@ export function classTestedMail(v: {
  *  2026-12-15 「채점이 완료됐을 때 선생님이 알 수 있는 방법」 — 자동 발송, 받는 사람은 사용자 확정(2026-12-15).
  *  말투는 승인 메일과 같은 「-다」체. */
 export function scoredNoticeMail(v: { schoolName: string; grade: number; classNo: number; teacherUrl: string }): Mail {
-  const where = `${v.schoolName} ${gradeClassLabel(v.grade, v.classNo)}`
+  const where = `${v.schoolName} ${classLabel(v.grade, v.classNo)}`
   return {
     to: '',
     subject: `[읽기 선별검사] ${where} 결과지가 준비됐습니다`,
     html: WRAP(`
-      <p style="margin:0 0 6px">선생님, 안녕하십니까.</p>
-      <p style="margin:0 0 20px"><b>${escapeHtml(where)}</b> 검사의 채점이 끝나 결과지가 준비됐습니다.
-        선생님 페이지에 로그인해 결과지를 받아 주시기 바랍니다.</p>
+      <p style="margin:0 0 14px">선생님, 안녕하십니까.</p>
+      <p style="margin:0 0 6px"><b>${escapeHtml(where)}</b> 검사의 채점이 모두 끝났습니다.</p>
+      <p style="margin:0 0 22px">선생님 페이지에 로그인하시면 결과지를 받으실 수 있습니다.</p>
       <p style="margin:0">${BUTTON(v.teacherUrl, '선생님 페이지로 가기')}</p>`, FOOTER.account),
   }
 }
