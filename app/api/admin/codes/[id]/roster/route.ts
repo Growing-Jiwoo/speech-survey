@@ -7,7 +7,8 @@
 // 그래서 목록(`GET /api/admin/codes`)은 실명을 절대 싣지 않고 `roster_count`만 센다:
 // 관리자 화면을 열기만 해도 모든 학급의 아동 실명이 흘러나오면 안 되고, 실명은 관리자가
 // 그 학급을 열겠다고 명시적으로 누른 순간에만 오간다.
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { notifyAfterRosterRemoval } from '@/lib/class-notice'
 import { listRosterAll, setRosterRemoved } from '@/lib/db'
 import { UUID_RE, jsonError } from '@/lib/request'
 import { rosterRemovedSchema } from '@/lib/schema'
@@ -33,6 +34,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   try {
     const r = await setRosterRemoved(id, parsed.data.childNo, parsed.data.removed)
     if (r === 'missing') return jsonError('명단에 없는 번호예요.', 404)
+    // 남은 한 명(결석생)을 빼서 학급이 끝났으면 관리자에게 검사 완료 메일(lib/class-notice). 응답 뒤에
+    const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
+    if (parsed.data.removed) after(() => notifyAfterRosterRemoval(id, origin))
     return NextResponse.json({ ok: true })
   } catch (e) {
     console.error('[admin/codes/:id/roster] 명단 변경 실패', e)

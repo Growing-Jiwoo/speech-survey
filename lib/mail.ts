@@ -4,7 +4,7 @@
 // 이 앱이 보내는 메일은 세 종류다:
 //  ① 새 신청 알림 → 관리자        ② 승인·학급 코드 안내 → 교사
 //  ③ 선생님 페이지 비밀번호 정하기 링크 → 교사(학급에 등록된 주소로만)
-//  ④ 학급 명단 전원 제출 → 관리자      ⑤ 학급 명단 전원 채점 완료 → 교사(둘 다 자동, 학기마다 한 번 — lib/class-notice)
+//  ④ 학급 명단 전원 제출 + 쓰기 스캔본 모두 올라옴 → 관리자      ⑤ 학급 명단 전원 채점 완료 → 교사(둘 다 자동, 학기마다 한 번 — lib/class-notice)
 // (시작 화면 [결과지 받기]가 보내던 결과지 링크 메일은 선생님 페이지로 옮기며 없앴다 — 2026-11-29, 체크리스트 3.16)
 // 문구는 templates 절에 모아 두고, 담당자 확정본이 오면 그 함수만 갈아 끼운다.
 import { env } from './env'
@@ -258,9 +258,10 @@ export function teacherLinkMail(v: { url: string; purpose: 'setup' | 'reset' }):
   }
 }
 
-/** ④ 학급 명단 전원이 검사를 제출했을 때 관리자에게(lib/class-notice, 학기마다 한 번). 담당자 질문 2026-12-15 「검사 완료가 됐을 때
+/** ④ 학급 명단 전원이 검사를 제출하고 쓰기 스캔본까지 모두 올라왔을 때 관리자에게(lib/class-notice, 학기마다 한 번). 담당자 질문 2026-12-15 「검사 완료가 됐을 때
  *  관리자가 바로 알 수 있는 방법」 — 기준은 학급(담당자 회신 같은 날 「기초학력 담당 교사는 여러 반이니 학급이 완료되는 기준」).
- *  자동 발송은 사용자 확정(2026-12-15). 쓰기 스캔본은 선생님이 따로 올리므로 그 말을 함께 적는다. */
+ *  자동 발송은 사용자 확정(2026-12-15). 스캔본까지 기다리는 것은 담당자 확정(2026-12-28) — 그래서 읽기, 쓰기를 모두
+ *  채점할 수 있다고 적는다. */
 export function classTestedMail(v: {
   schoolName: string; grade: number; classNo: number; teacherName: string; role?: 'homeroom' | 'basic'; childCount: number; adminUrl: string
 }): Mail {
@@ -277,11 +278,11 @@ export function classTestedMail(v: {
         <tr><td style="padding:4px 16px 4px 14px;color:${C.mute};white-space:nowrap">${roleLabel(v.role)}</td>
             <td style="padding:4px 14px 4px 0">${escapeHtml(v.teacherName)} 선생님</td></tr>
         <tr><td style="padding:4px 16px 10px 14px;color:${C.mute};white-space:nowrap">제출</td>
-            <td style="padding:4px 14px 10px 0">명단 ${v.childCount}명 모두</td></tr>
+            <td style="padding:4px 14px 10px 0">명단 ${v.childCount}명 모두(쓰기 스캔본 포함)</td></tr>
       </table>
       <p style="margin:18px 0 0;font-size:14px;color:${C.soft}">
-        지금부터 읽기 채점을 하실 수 있습니다.<br>
-        쓰기는 선생님이 스캔본을 올리면 「스캔본 채점」 탭에 나타납니다.</p>
+        지금부터 읽기와 쓰기를 모두 채점하실 수 있습니다.<br>
+        쓰기 스캔본은 「스캔본 채점」 탭에 있습니다.</p>
       <p style="margin:20px 0 0">${BUTTON(v.adminUrl, '관리자 페이지로 가기')}</p>`, FOOTER.admin),
   }
 }

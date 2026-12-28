@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
+// 학급 완료 알림은 응답 뒤(after)에 돈다 — 여기서는 부르는지만 본다(판정은 tests/class-notice.test.ts)
+vi.mock('@/lib/class-notice', () => ({ notifyIfClassDone: vi.fn(), notifyAfterRosterRemoval: vi.fn() }))
+vi.mock('next/server', async orig => ({ ...(await orig<typeof import('next/server')>()), after: (f: () => unknown) => { f() } }))
 vi.mock('@/lib/env', () => ({ env: () => 'test-secret' }))
 vi.mock('@/lib/db', () => ({
   scanUploadTarget: vi.fn(),
@@ -14,6 +17,7 @@ vi.mock('@/lib/db', () => ({
 import { POST } from '@/app/api/results/[token]/scans/route'
 import { createResultsToken } from '@/lib/auth'
 import * as db from '@/lib/db'
+import { notifyIfClassDone } from '@/lib/class-notice'
 
 const CID = '755316e7-fe7c-43f9-a5c5-5c2d39da59d7'
 const SID = '11111111-1111-4111-8111-111111111111'
@@ -55,6 +59,7 @@ describe('POST /api/results/[token]/scans — 쓰기 기록지 스캔본 한 장
     const res = await post({ sessionId: SID, file: JPEG })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toContain('명단에서 뺀 학생이에요')
+    expect(notifyIfClassDone).not.toHaveBeenCalled()
     expect(db.removedRosterState).toHaveBeenCalledWith(CID, 5)
     expect(db.uploadScanObject).not.toHaveBeenCalled()
     expect(db.upsertWritingScan).not.toHaveBeenCalled()
@@ -69,6 +74,8 @@ describe('POST /api/results/[token]/scans — 쓰기 기록지 스캔본 한 장
     expect(bytes.length).toBe(JPEG.length)
     expect(mime).toBe('image/jpeg')
     expect(db.upsertWritingScan).toHaveBeenCalledWith({ sessionId: SID, path, contentType: 'image/jpeg', bytes: JPEG.length })
+    // 마지막 스캔본이면 학급이 끝난다 — 완료 알림을 부른다(담당자 확정 2026-12-28)
+    expect(notifyIfClassDone).toHaveBeenCalledWith(SID, 'tested', expect.any(String))
     expect(db.removeScanObjects).not.toHaveBeenCalled()
   })
   it('PNG도 받는다(확장자·형식은 판별 결과를 따른다)', async () => {
