@@ -352,6 +352,7 @@ describe('완료 알림 메일(2026-12-15)', () => {
     expect(m.subject).toContain('24명')
     expect(m.html).toContain('예&lt;시&gt;초')
     expect(m.html).toContain('기초학습 담당')
+    expect(m.html).toContain('쓰기 스캔본 포함')
     expect(m.html).toContain('https://x.test/admin')
     expect(m.html).toContain('관리자 알림 주소')
   })

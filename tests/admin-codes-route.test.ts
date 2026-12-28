@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { termOf } from '@/lib/format'
 
+// 학급 완료 알림은 응답 뒤(after)에 돈다 — 여기서는 부르는지만 본다(판정은 tests/class-notice.test.ts)
+vi.mock('@/lib/class-notice', () => ({ notifyIfClassDone: vi.fn(), notifyAfterRosterRemoval: vi.fn() }))
+vi.mock('next/server', async orig => ({ ...(await orig<typeof import('next/server')>()), after: (f: () => unknown) => { f() } }))
 vi.mock('@/lib/db', () => ({
   insertClassCode: vi.fn(),
   listClassCodes: vi.fn().mockResolvedValue([]),

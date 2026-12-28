@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     console.error('[submit] 제출 실패', e)
     return jsonError('제출하지 못했어요.', 502)
   }
-  // 학급 명단 전원이 제출했으면 관리자에게 메일 한 통(lib/class-notice, 학기마다 한 번). 응답 뒤에 — 아이가 기다리지 않게
+  // 이 제출로 학급이 끝났으면(전원 제출, 스캔 대기 없음 — 화면 방식 검사나 재검사가 마지막일 때) 관리자에게 메일 한 통(lib/class-notice, 학기마다 한 번). 응답 뒤에 — 아이가 기다리지 않게
   const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
   after(() => notifyIfClassDone(b.sessionId, 'tested', origin))
   return NextResponse.json({ ok: true })

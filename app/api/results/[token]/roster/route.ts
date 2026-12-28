@@ -3,9 +3,10 @@
 // 담임·관리자 **둘 다** 할 수 있게 한 것은 사용자가 정했다(관리자만이면 담임이 매번 연락해야 하고, 담임만이면 담임이
 // 자리에 없을 때 대신할 사람이 없다). 시작 화면에는 두지 않는다 — 학급 코드만 알면 아이도 들어오는 공용 기기다.
 // 검사 기록(sessions)은 건드리지 않는다 — 세션은 명단이 아니라 학급 코드에 붙어 있다(lib/db setRosterRemoved).
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { verifyResultsToken } from '@/lib/auth'
 import { addRosterChild, removedRosterState, setRosterRemoved } from '@/lib/db'
+import { notifyAfterRosterRemoval } from '@/lib/class-notice'
 import { env } from '@/lib/env'
 import { createRateLimiter, jsonError } from '@/lib/request'
 import { rosterAddSchema, rosterRemovedSchema } from '@/lib/schema'
@@ -27,6 +28,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   try {
     const r = await setRosterRemoved(classCodeId, parsed.data.childNo, parsed.data.removed)
     if (r === 'missing') return jsonError('명단에 없는 번호예요.', 404)
+    // 남은 한 명(결석생)을 빼서 학급이 끝났으면 관리자에게 검사 완료 메일(lib/class-notice). 응답 뒤에
+    const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
+    if (parsed.data.removed) after(() => notifyAfterRosterRemoval(classCodeId, origin))
     return NextResponse.json({ ok: true })
   } catch (e) {
     console.error('[results/:token/roster] 명단 변경 실패', e)

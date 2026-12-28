@@ -11,7 +11,7 @@
 //   이미 올린 것은 담당자 채점 전까지 바꿀 수 있다(새 파일을 올린 뒤 옛 파일을 지운다). 채점이 시작된
 //   뒤에 바꾸면 넣은 점수와 근거 그림이 어긋난다 — 잘못 붙었으면 담당자가 「연결 해제」한다.
 // 응답에 스토리지 경로를 싣지 않는다(결과 목록 라우트와 같은 방침).
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
 import { verifyResultsToken } from '@/lib/auth'
 import {
   latestSubmittedSessionId, removedRosterState, removeScanObjects, restoreWritingScan, scanUploadTarget, uploadScanObject,
@@ -22,6 +22,7 @@ import { formOfSession } from '@/lib/forms'
 import { itemsFor } from '@/lib/items'
 import { imageExt, sniffImage } from '@/lib/image-validate'
 import { UUID_RE, createRateLimiter, jsonError } from '@/lib/request'
+import { notifyIfClassDone } from '@/lib/class-notice'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -77,8 +78,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     }
     // 확인과 교체 사이에 담당자가 쓰기를 넣었으면 되돌린다 — 넣은 점수는 옛 그림(또는 그림 없음)을 보고 한 것이다.
     // 드문 경쟁이지만 그대로 두면 점수와 근거 그림이 어긋난 채 흔적 없이 남는다.
-    const after = await scanUploadTarget(sessionId)
-    if (after && scored(after)) {
+    const now = await scanUploadTarget(sessionId)
+    if (now && scored(now)) {
       try {
         await restoreWritingScan(sessionId, t.scan)
       } catch (err) {
@@ -94,6 +95,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     if (t.scan) await removeScanObjects([t.scan.path]).catch(err => console.error('[results/scans] 옛 스캔본 정리 실패', err))
     // 아동 기록에 그림이 붙은 사건이라 최소 기록을 남긴다(누가 올렸는지는 링크 소지자 — 특정 불가)
     console.info(`[results/scans] 스캔본 ${t.scan ? '교체' : '올림'} session=${sessionId}`)
+    // 이 스캔본으로 학급이 끝났으면(전원 제출, 스캔 대기 없음) 관리자에게 메일 한 통(담당자 확정 2026-12-28, 학기마다 한 번). 응답 뒤에
+    const origin = process.env.APP_URL?.trim() || new URL(req.url).origin
+    after(() => notifyIfClassDone(sessionId, 'tested', origin))
     return NextResponse.json({ ok: true })
   } catch (e) {
     console.error('[results/scans] 저장 실패', e)
